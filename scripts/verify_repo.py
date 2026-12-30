@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 from pathlib import Path
 
@@ -72,18 +73,17 @@ def verify_assets(root: Path) -> int:
 
 def verify_text(root: Path) -> int:
     errors: list[str] = []
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root).as_posix()
-        if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
-            continue
-        ext = path.suffix.lower().lstrip(".")
-        if ext not in TEXT_EXTENSIONS and path.name not in {"gradlew", ".gitattributes", ".gitignore"}:
-            continue
-        data = path.read_bytes()
-        if data.startswith(b"\xef\xbb\xbf"):
-            errors.append(f"UTF-8 BOM found: {rel}")
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in filenames:
+            path = Path(dirpath) / name
+            rel = path.relative_to(root).as_posix()
+            ext = path.suffix.lower().lstrip(".")
+            if ext not in TEXT_EXTENSIONS and path.name not in {"gradlew", ".gitattributes", ".gitignore"}:
+                continue
+            data = path.read_bytes()
+            if data.startswith(b"\xef\xbb\xbf"):
+                errors.append(f"UTF-8 BOM found: {rel}")
     if errors:
         print("verifyText failed:", file=sys.stderr)
         for e in errors:

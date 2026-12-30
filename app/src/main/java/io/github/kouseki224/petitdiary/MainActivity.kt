@@ -47,7 +47,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.kouseki224.petitdiary.data.Announcement
+import io.github.kouseki224.petitdiary.data.AnnouncementRepository
 import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.ui.AnnouncementPopupDialog
 import io.github.kouseki224.petitdiary.ui.BackpackScreen
 import io.github.kouseki224.petitdiary.ui.CalibrateScreen
 import io.github.kouseki224.petitdiary.ui.HistoryScreen
@@ -85,6 +88,14 @@ class MainActivity : ComponentActivity() {
         applyTaskDescription()
         enableEdgeToEdge()
         setContent {
+            var announcementPopup by remember { mutableStateOf<Announcement?>(null) }
+            LaunchedEffect(Unit) {
+                val result = AnnouncementRepository.load(this@MainActivity)
+                val candidate = result.items.firstOrNull {
+                    it.popup && !AnnouncementRepository.isPopupAcked(this@MainActivity, it)
+                }
+                if (candidate != null) announcementPopup = candidate
+            }
             var themeMode by remember {
                 mutableStateOf(
                     runCatching { ThemeMode.valueOf(ServiceLocator.settings.themeMode) }
@@ -123,7 +134,19 @@ class MainActivity : ComponentActivity() {
             }
             DiaryTheme(themeMode, uiStyle, themeAccent) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AppRoot(onThemeChange = updateTheme, onStyleChange = updateStyle, onAccentChange = updateAccent)
+                    Box(Modifier.fillMaxSize()) {
+                        AppRoot(onThemeChange = updateTheme, onStyleChange = updateStyle, onAccentChange = updateAccent)
+                        announcementPopup?.let { item ->
+                            AnnouncementPopupDialog(
+                                item = item,
+                                onDismiss = {
+                                    AnnouncementRepository.markRead(this@MainActivity, item)
+                                    AnnouncementRepository.markPopupAcked(this@MainActivity, item)
+                                    announcementPopup = null
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

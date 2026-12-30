@@ -78,6 +78,7 @@ import io.github.kouseki224.petitdiary.AppNav
 import io.github.kouseki224.petitdiary.BuildConfig
 import io.github.kouseki224.petitdiary.Screen
 import io.github.kouseki224.petitdiary.data.AccountUidReader
+import io.github.kouseki224.petitdiary.data.AnnouncementRepository
 import io.github.kouseki224.petitdiary.data.PendingGate
 import io.github.kouseki224.petitdiary.data.SettingsRepository
 import io.github.kouseki224.petitdiary.di.ServiceLocator
@@ -148,6 +149,8 @@ fun SettingsScreen(
     var showFairness by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
+    var showAnnouncements by remember { mutableStateOf(false) }
+    var announcementUnread by remember { mutableStateOf(0) }
     var showUsageGuide by remember { mutableStateOf(false) }
     var usageGuideAppInfoFirst by remember { mutableStateOf(false) }
     var autoUidDetect by remember { mutableStateOf(settings.autoUidDetect) }
@@ -160,6 +163,10 @@ fun SettingsScreen(
         floatClickThrough = settings.floatClickThrough
         floatAlpha = settings.floatAlpha
         floatAutoFollow = settings.floatAutoFollowCapture
+    }
+    LaunchedEffect(Unit) {
+        announcementUnread = AnnouncementRepository.cached(context)
+            .count { !AnnouncementRepository.isRead(context, it) }
     }
 
     val importRecordLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -866,6 +873,13 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             GroupCard {
                 SettingRow(
+                    AppIcons.Bell,
+                    "最新公告",
+                    "项目动态、维护通知与使用提示",
+                    if (announcementUnread > 0) "$announcementUnread 条未读" else "查看",
+                    chevron = true,
+                ) { showAnnouncements = true }
+                SettingRow(
                     AppIcons.Download,
                     "检查更新",
                     "当前版本 v${BuildConfig.VERSION_NAME} · 从 GitHub Releases 获取",
@@ -972,6 +986,14 @@ fun SettingsScreen(
         }
     }
 
+    if (showAnnouncements) {
+        AnnouncementCenterDialog(onDismiss = {
+            showAnnouncements = false
+            announcementUnread = AnnouncementRepository.cached(context)
+                .count { !AnnouncementRepository.isRead(context, it) }
+        })
+    }
+
     if (showUpdate) {
         UpdateDialog(onDismiss = { showUpdate = false })
     }
@@ -1020,6 +1042,7 @@ fun SettingsScreen(
                         "· 屏幕画面只在本机识别，不会上传\n" +
                         "· 开启「焕彩截图」会自动保存整屏画面到相册；手动选择截图或保存分享图也会写入相册\n" +
                         "· 账号 UID 与昵称仅保存在本机用于档案展示，不上传\n" +
+                        "· 启动/刷新公告与手动点击检查更新时会访问 GitHub，不携带账号信息\n" +
                         "· 识别记录和统计只保存在本机\n" +
                         "· 请遵守游戏官方用户协议，勿用于商业用途",
                     fontSize = 13.sp,

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "2026-12-open-source",
+      "revision": 1,
+      "title": "种星日记 1.1.0 开源啦",
+      "summary": "PetitDiary 现已以 AGPL-3.0-only 开源，欢迎加入 QQ 交流群 1134472532。",
+      "body": "感谢一路参与测试和反馈的玩家。\n\n1.1.0 是首个开源版本：包名迁移为 io.github.kouseki224.petitdiary，源码、第三方声明与许可文件都已整理到 GitHub。\n\n- 识别、图鉴与记录继续全部在本机完成\n- 不读取、不注入、不修改任何游戏进程内存或网络封包\n- 后续版本会通过 GitHub Releases 提供手动检查更新\n\n有问题欢迎在 GitHub Issues 或 QQ 群 1134472532 反馈。",
+      "severity": "info",
+      "pinned": true,
+      "popup": true,
+      "publishedAt": "2026-12-30T00:00:00+08:00",
+      "actionLabel": "查看项目主页",
+      "actionUrl": "https://github.com/Kouseki224/PetitDiary"
+    }
+  ]
+}

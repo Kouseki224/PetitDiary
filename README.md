@@ -60,7 +60,7 @@
   - 首次权限引导、状态通知与悬浮窗快捷控制
 - **数据与备份**
   - 本地 Room 数据库，支持 JSON 导出/导入与图鉴导入
-  - 无登录、无广告、无第三方统计/崩溃上报；更新仅在手动点击「检查更新」时访问 GitHub Releases
+  - 无登录、无广告、无第三方统计/崩溃上报；支持本地缓存的轻量公告；更新仅在手动点击「检查更新」时访问 GitHub Releases
 - **隐私与安全**
   - 所有识别在本机完成；不自动操控游戏，不读取游戏进程数据
   - 参见 [PRIVACY.md](PRIVACY.md)
@@ -75,7 +75,7 @@
 
 - **独立开源项目**：PetitDiary 由社区维护，与《星布谷地》官方及 MaaPetit / PetitMeow 等项目作者无隶属、授权或合作关系。
 - **仅辅助记录**：应用只通过用户授权的屏幕捕获做视觉识别与本地记录，不模拟点击、不自动执行游戏操作，不读取、不注入、不修改任何游戏进程内存或网络封包。
-- **本地优先**：默认不向服务器上传数据，不包含广告 SDK、在线账号系统、统计或崩溃上报 SDK；更新仅在手动点击「检查更新」时访问 GitHub Releases，不自动检查。
+- **本地优先**：默认不向服务器上传数据，不包含广告 SDK、在线账号系统、统计或崩溃上报 SDK。启动或手动刷新公告时读取 GitHub 静态公告文件；更新仅在手动点击「检查更新」时访问 GitHub Releases，不自动检查。
 - **完全免费开源**：源代码以 AGPL-3.0-only 发布，不设付费群或付费授权；如遇第三方倒卖请勿购买。
 - **风险自担**：本项目仅用于学习、交流与个人记录辅助，请遵守游戏用户协议与当地法律法规；使用造成的账号或设备风险由使用者自行承担。
 - **素材声明**：内置图鉴数据、图标、主题图片与测试样张来自游戏/社区公开资料，不作为本项目自有资产主张；详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -89,6 +89,7 @@
 | [docs/RECOGNITION.md](docs/RECOGNITION.md) | OCR 与辅助模型识别链路 |
 | [docs/TESTING.md](docs/TESTING.md) | 自动测试与真机验收清单 |
 | [docs/RELEASE.md](docs/RELEASE.md) | 日常提交、版本号、CI、发版与测试流程 |
+| [docs/ANNOUNCEMENTS.md](docs/ANNOUNCEMENTS.md) | 轻量公告 JSON 的字段、发布与缓存策略 |
 | [PRIVACY.md](PRIVACY.md) | 权限、数据保存与导出隐私说明 |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方代码、模型与素材声明 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本记录 |

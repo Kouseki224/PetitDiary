@@ -48,7 +48,7 @@ A local-first harvest diary and collection companion for *Petit Planet* (星布�
   - Permission onboarding, notifications, and a floating quick-control window
 - **Data & backup**
   - Local Room database; JSON and catalog import/export
-  - No login, ads, analytics, or crash-reporting SDKs; updates are checked manually against GitHub Releases only
+  - No login, ads, analytics, or crash-reporting SDKs; lightweight cached announcements; updates are checked manually against GitHub Releases only
 - **Privacy**
   - All recognition runs locally; see [PRIVACY.md](PRIVACY.md)
 
@@ -78,7 +78,7 @@ See [docs/BUILD.md](docs/BUILD.md) for signing, release builds, CI, and test det
 
 - Independent fan project with no affiliation to the game's rights holders, MaaPetit, or PetitMeow.
 - Screen recognition and local recording only; no simulated input, auto-play, or reading/injecting/modifying game process memory or network packets.
-- Local-first by default; no ads, online account system, analytics, or crash reporting SDK; release checks run only when you tap "Check for updates".
+- Local-first by default; no ads, online account system, analytics, or crash reporting SDK. Announcements are fetched from a static GitHub JSON file on launch or manual refresh; release checks run only when you tap "Check for updates".
 - Free and open source under AGPL-3.0-only; please do not pay third parties for the app.
 - Bundled catalog data, icons, theme images, and sample screenshots come from game/community sources and are **not** covered by the project's AGPL license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -89,6 +89,7 @@ See [docs/BUILD.md](docs/BUILD.md) for signing, release builds, CI, and test det
 - [docs/RECOGNITION.md](docs/RECOGNITION.md) — OCR and auxiliary model pipeline
 - [docs/TESTING.md](docs/TESTING.md) — automated tests and device checklist
 - [docs/RELEASE.md](docs/RELEASE.md) — release, CI, and pre-release testing workflow
+- [docs/ANNOUNCEMENTS.md](docs/ANNOUNCEMENTS.md) — lightweight announcement JSON schema and publishing
 - [PRIVACY.md](PRIVACY.md) — privacy and permission notes
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party code, models, and assets
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contribution guide
