@@ -48,4 +48,133 @@ object FriendToastFilter {
         val hasWordChar = trimmed.any { it.isLetterOrDigit() || it in '\u4e00'..'\u9fff' }
         return hasWordChar
     }
+
+    private fun normalizedSkipNames(names: Collection<String>): Set<String> = names
+        .flatMap { listOf(SelfNicknameReader.normalize(it), SelfNicknameReader.normalize(ToastText.clean(it))) }
+        .filter { it.length >= 2 }
+        .toSet()
+
+    fun matchesSkipNickname(text: String, isCatalogSpecies: Boolean, skipNames: Collection<String>): Boolean {
+        val skip = normalizedSkipNames(skipNames)
+        if (skip.isEmpty()) return false
+        val variants = listOf(
+            SelfNicknameReader.normalize(text),
+            SelfNicknameReader.normalize(ToastText.clean(text)),
+        ).filter { it.isNotEmpty() }
+        if (variants.any { it in skip }) return true
+        if (isCatalogSpecies) return false
+        val compact = text.trim()
+        if (compact.length > 24 || compact.any { it in "。！？，：；" }) return false
+        return variants.any { norm -> skip.any { norm.contains(it) } }
+    }
+
+    data class RowGeo(
+        val text: String,
+        val height: Float,
+        val left: Float,
+        val right: Float,
+        val cy: Float,
+    )
+
+    data class SlotDrops(
+        val drop: Set<Int>,
+        val hits: List<Pair<String, String>>,
+    )
+
+    // 好友播报的昵称/好友标记在副行，必须连同上方主行整槽剔除，不能只丢副行。
+    fun findFriendSlotDrops(
+        rows: List<RowGeo>,
+        catalogFlags: List<Boolean>,
+        skipNames: Collection<String>,
+    ): SlotDrops {
+        if (rows.isEmpty()) return SlotDrops(emptySet(), emptyList())
+        val drop = mutableSetOf<Int>()
+        val hits = mutableListOf<Pair<String, String>>()
+
+        fun flagAt(index: Int): Boolean = catalogFlags.getOrElse(index) { false }
+
+        fun aligned(main: RowGeo, sub: RowGeo): Boolean {
+            val mainW = (main.right - main.left).coerceAtLeast(1f)
+            val subW = (sub.right - sub.left).coerceAtLeast(1f)
+            val leftDiff = kotlin.math.abs(sub.left - main.left)
+            val overlap = minOf(main.right, sub.right) - maxOf(main.left, sub.left)
+            return leftDiff <= main.height * 3.2f || overlap >= minOf(mainW, subW) * 0.30f
+        }
+
+        fun pairMainAbove(subIndex: Int): Int? {
+            val sub = rows[subIndex]
+            var best: Int? = null
+            var bestGap = Float.MAX_VALUE
+            for (i in 0 until subIndex) {
+                if (i in drop) continue
+                val main = rows[i]
+                if (main.height <= 0f) continue
+                val gap = (sub.cy - sub.height / 2f) - (main.cy + main.height / 2f)
+                if (gap < -main.height * 0.25f || gap > main.height * 0.95f) continue
+                val dy = sub.cy - main.cy
+                if (dy < main.height * 0.35f || dy > main.height * 2.1f) continue
+                if (sub.height < main.height * 0.18f || sub.height > main.height * 1.2f + 4f) continue
+                if (!aligned(main, sub)) continue
+                if (hasSelfCatchVerb(main.text)) continue
+                if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
+                if (gap < bestGap) {
+                    bestGap = gap
+                    best = i
+                }
+            }
+            return best
+        }
+
+        fun markSublineSlot(index: Int, reason: String) {
+            if (index in drop) return
+            val sub = rows[index]
+            val mainIndex = if (looksLikeNicknameSubline(sub.text, flagAt(index)) || hasFriendMarker(sub.text)) {
+                pairMainAbove(index)
+            } else null
+            drop.add(index)
+            if (mainIndex != null) drop.add(mainIndex)
+            val mainText = mainIndex?.let { ToastText.clean(rows[it].text).ifEmpty { rows[it].text } } ?: ""
+            hits.add((mainText.ifBlank { "好友播报" }) to ToastText.clean(sub.text).ifEmpty { sub.text })
+        }
+
+        for (i in rows.indices) {
+            val text = rows[i].text
+            if (text.isBlank()) continue
+            val cleaned = ToastText.clean(text)
+            if (hasFriendMarker(text) || hasFriendMarker(cleaned)) {
+                markSublineSlot(i, cleaned.ifEmpty { text })
+                continue
+            }
+            if (matchesSkipNickname(text, flagAt(i), skipNames)) {
+                markSublineSlot(i, cleaned.ifEmpty { text })
+            }
+        }
+
+        for (i in rows.indices) {
+            if (i in drop) continue
+            val main = rows[i]
+            if (main.height <= 0f) continue
+            if (hasSelfCatchVerb(main.text)) continue
+            if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
+            val mainClean = ToastText.clean(main.text)
+            for (j in i + 1 until rows.size) {
+                if (j in drop) continue
+                val sub = rows[j]
+                val dy = sub.cy - main.cy
+                if (dy < main.height * 0.35f) continue
+                if (dy > main.height * 2.1f) break
+                val gap = (sub.cy - sub.height / 2f) - (main.cy + main.height / 2f)
+                if (gap < -main.height * 0.25f || gap > main.height * 0.95f) continue
+                if (sub.height < main.height * 0.18f || sub.height > main.height * 1.2f + 4f) continue
+                if (!aligned(main, sub)) continue
+                if (hasSelfCatchVerb(sub.text)) continue
+                if (!looksLikeNicknameSubline(sub.text, flagAt(j))) continue
+                drop.add(i)
+                drop.add(j)
+                hits.add(mainClean.ifEmpty { main.text } to sub.text)
+                break
+            }
+        }
+        return SlotDrops(drop, hits)
+    }
 }

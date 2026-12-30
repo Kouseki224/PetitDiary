@@ -1122,25 +1122,14 @@ class RecognitionController(
     }
 
     private fun isSkippedNicknameRow(queries: Collection<String>): Boolean {
-        val selfRaw = SelfNicknameReader.normalize(ServiceLocator.settings.selfNickname)
-        val selfClean = SelfNicknameReader.normalize(ToastText.clean(ServiceLocator.settings.selfNickname))
-        val blacklist = ServiceLocator.settings.nicknameBlacklist
-            .flatMap {
-                listOf(
-                    SelfNicknameReader.normalize(it),
-                    SelfNicknameReader.normalize(ToastText.clean(it)),
-                )
-            }
-            .filter { it.isNotEmpty() }
-            .toSet()
-        if (selfRaw.isEmpty() && selfClean.isEmpty() && blacklist.isEmpty()) return false
+        val settings = ServiceLocator.settings
+        val skipNames = settings.nicknameBlacklist + settings.selfNickname
+        if (skipNames.isEmpty()) return false
         for (q in queries) {
-            val norm = SelfNicknameReader.normalize(q)
-            val cleanedNorm = SelfNicknameReader.normalize(ToastText.clean(q))
-            if (norm.isEmpty() && cleanedNorm.isEmpty()) continue
-            if (selfRaw.isNotEmpty() && (norm == selfRaw || cleanedNorm == selfRaw)) return true
-            if (selfClean.isNotEmpty() && (norm == selfClean || cleanedNorm == selfClean)) return true
-            if (blacklist.isNotEmpty() && (norm in blacklist || cleanedNorm in blacklist)) return true
+            val cleaned = ToastText.clean(q)
+            val isCatalog = cleaned.length >= 2 &&
+                catalog.matchName(cleaned, allowShortNear = true) !is CatalogRepository.MatchResult.NotFound
+            if (FriendToastFilter.matchesSkipNickname(q, isCatalog, skipNames)) return true
         }
         return false
     }
@@ -1832,7 +1821,8 @@ class RecognitionController(
             .maxByOrNull { it.length }
 
     // 好友/同岛联机播报过滤：
-    // 1) 显式好友关键词直接跳过；2) 无自身捕获动词主行 + 下方紧凑小号灰色昵称副行整槽跳过；
+    // 1) 好友标记/跳过昵称副行连同上方主行整槽跳过；
+    // 2) 无自身捕获动词主行 + 下方紧凑昵称副行整槽跳过；
     // 3) 像素级主行白字上移 + 下方灰字副行特征兜底（OCR 漏识副行时仍能拦截）。
     private fun filterFriendRows(
         rows: List<List<LineBox>>,
@@ -1841,46 +1831,43 @@ class RecognitionController(
         h: Int,
     ): Pair<List<List<LineBox>>, List<Pair<String, String>>> {
         if (rows.isEmpty()) return rows to emptyList()
-        data class RowGeo(val text: String, val h: Float, val left: Float, val cy: Float)
         val info = rows.map { r ->
-            RowGeo(
+            FriendToastFilter.RowGeo(
                 text = r.joinToString("") { it.text.trim() },
-                h = r.map { it.height }.average().let { if (it.isNaN()) 0f else it.toFloat() },
+                height = r.map { it.height }.average().let { if (it.isNaN()) 0f else it.toFloat() },
                 left = r.minOf { it.left },
+                right = r.maxOf { it.right },
                 cy = r.map { it.cy }.average().let { if (it.isNaN()) 0f else it.toFloat() },
             )
         }
-        val drop = mutableSetOf<Int>()
-        val hits = mutableListOf<Pair<String, String>>()
         fun isCatalogName(text: String): Boolean {
             val cleaned = ToastText.clean(text)
             return cleaned.length >= 2 && catalog.matchName(cleaned, allowShortNear = true) !is CatalogRepository.MatchResult.NotFound
         }
-        for (i in info.indices) {
-            if (FriendToastFilter.hasFriendMarker(info[i].text) ||
-                FriendToastFilter.hasFriendMarker(ToastText.clean(info[i].text))
-            ) {
-                drop.add(i)
-                hits.add(info[i].text to "好友标记")
-            }
-        }
+        val catalogFlags = info.map { isCatalogName(it.text) }
+        val settings = ServiceLocator.settings
+        val skipNames = settings.nicknameBlacklist + settings.selfNickname
+        val slotDrops = FriendToastFilter.findFriendSlotDrops(info, catalogFlags, skipNames)
+        val drop = slotDrops.drop.toMutableSet()
+        val hits = slotDrops.hits.toMutableList()
+
         // 像素级好友吐司：主行白字上移且下方存在暗灰昵称副行像素
         for (i in info.indices) {
             if (i in drop) continue
             val main = info[i]
-            if (main.h <= 0f) continue
+            if (main.height <= 0f) continue
             if (!rowLooksLikeFriendToast(pixels, w, h, rows[i])) continue
             val alignedSubs = info.indices.filter { j ->
                 if (j == i || j in drop) return@filter false
                 val sub = info[j]
                 val dy = sub.cy - main.cy
-                if (dy < main.h * 0.35f || dy > main.h * 1.8f) return@filter false
-                !(kotlin.math.abs(sub.left - main.left) > main.h * 2.2f && sub.left > main.left + main.h * 6f)
+                if (dy < main.height * 0.35f || dy > main.height * 1.8f) return@filter false
+                !(kotlin.math.abs(sub.left - main.left) > main.height * 2.2f && sub.left > main.left + main.height * 6f)
             }
             // 属性/焕彩/物种名副行说明更像自己的多行吐司，不按像素好友吐司丢弃
             if (alignedSubs.any { j ->
                     val t = info[j].text
-                    isCatalogName(t) || FriendToastFilter.isBenignSubline(t, isCatalogSpecies = false)
+                    catalogFlags[j] || FriendToastFilter.isBenignSubline(t, isCatalogSpecies = false)
                 }
             ) continue
             drop.add(i)
@@ -1890,27 +1877,6 @@ class RecognitionController(
                 drop.add(j)
             }
             hits.add(main.text.ifBlank { "好友播报" } to subText)
-        }
-        // 文本结构：无自身捕获动词主行 + 紧凑小号好友昵称副行
-        for (i in info.indices) {
-            if (i in drop) continue
-            val main = info[i]
-            if (main.h <= 0f) continue
-            if (FriendToastFilter.hasSelfCatchVerb(main.text)) continue
-            for (j in info.indices) {
-                if (i == j || j in drop) continue
-                val sub = info[j]
-                val dy = sub.cy - main.cy
-                if (dy < main.h * 0.45f || dy > main.h * 1.9f) continue
-                if (sub.h < main.h * 0.25f || sub.h > main.h * 0.90f) continue
-                if (kotlin.math.abs(sub.left - main.left) > main.h * 2.2f) continue
-                if (FriendToastFilter.hasSelfCatchVerb(sub.text)) continue
-                if (!FriendToastFilter.looksLikeNicknameSubline(sub.text, isCatalogName(sub.text))) continue
-                drop.add(i)
-                drop.add(j)
-                hits.add(ToastText.clean(main.text).ifEmpty { main.text } to sub.text)
-                break
-            }
         }
         if (drop.isEmpty()) return rows to emptyList()
         return rows.filterIndexed { idx, _ -> idx !in drop } to hits

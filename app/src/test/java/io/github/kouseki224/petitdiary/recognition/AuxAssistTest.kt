@@ -197,6 +197,52 @@ class AuxAssistTest {
     }
 
     @Test
+    fun friendMarkerSublineDropsWholeSlotIncludingMainSpecies() {
+        val rows = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
+            FriendToastFilter.RowGeo("好友小明钓获", 18f, 82f, 212f, 129f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(rows, listOf(true, false), emptyList())
+        assertEquals(setOf(0, 1), res.drop)
+        assertEquals(1, res.hits.size)
+        assertEquals("盘鲍", res.hits.first().first)
+    }
+
+    @Test
+    fun extraSkipNicknameMatchesInsideFriendSublineAndDropsSlot() {
+        val rows = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
+            FriendToastFilter.RowGeo("好友小明钓获", 18f, 82f, 212f, 129f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(rows, listOf(true, false), listOf("小明"))
+        assertEquals(setOf(0, 1), res.drop)
+        val noMarker = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
+            FriendToastFilter.RowGeo("小明钓获", 18f, 82f, 152f, 129f),
+        )
+        val res2 = FriendToastFilter.findFriendSlotDrops(noMarker, listOf(true, false), listOf("小明"))
+        assertEquals(setOf(0, 1), res2.drop)
+    }
+
+    @Test
+    fun friendSlotFilterKeepsNearbyOwnToastAndBenignAttributeSubline() {
+        val mixed = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 340f),
+            FriendToastFilter.RowGeo("队友钓获", 18f, 82f, 172f, 366f),
+            FriendToastFilter.RowGeo("兰花螳螂 x1", 22f, 80f, 200f, 405f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(mixed, listOf(true, false, true), emptyList())
+        assertEquals(setOf(0, 1), res.drop)
+        assertFalse(2 in res.drop)
+        val own = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 300f),
+            FriendToastFilter.RowGeo("尺寸 32cm", 14f, 80f, 170f, 322f),
+        )
+        val ownRes = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
+        assertTrue(ownRes.drop.isEmpty(), "benign own attribute subline must not be treated as friend")
+    }
+
+    @Test
     fun selfNicknameAllowsCommonWordsInsideName() {
         assertEquals("钓鱼脑", SelfNicknameReader.parse(listOf("钓鱼脑" to 0.98f)))
         assertEquals("豆腐脑", SelfNicknameReader.parse(listOf("豆腐脑" to 0.98f)))
