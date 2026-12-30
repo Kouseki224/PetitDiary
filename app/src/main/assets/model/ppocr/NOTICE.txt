@@ -1,0 +1,8 @@
+PP-OCRv6 small detection/recognition models:
+- det.onnx
+- rec.onnx
+- keys.txt
+
+Model source: PaddleOCR PP-OCRv6 small, distributed via MaaCommonAssets.
+License: Apache-2.0 (PaddleOCR) / MIT (MaaCommonAssets packaging)
+Used for local offline text recognition (det + rec + dictionary).

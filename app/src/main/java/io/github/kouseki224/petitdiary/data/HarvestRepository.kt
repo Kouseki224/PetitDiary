@@ -1,0 +1,560 @@
+package io.github.kouseki224.petitdiary.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.util.RadiantSupport
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class RecordImportResult(
+    val sessionsAdded: Int,
+    val eventsAdded: Int,
+    val eventsSkipped: Int,
+)
+
+data class SpeciesBagStat(
+    val total: Int,
+    val radiant: Int,
+    val manualRadiant: Int = 0,
+    val lastAt: Long?,
+)
+
+class HarvestRepository private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val db = AppDatabase.get(context)
+    private val sessionDao = db.sessionDao()
+    private val eventDao = db.eventDao()
+    private val revisionDao = db.revisionDao()
+    private val accountHash: String get() = ServiceLocator.accounts.activeAccount
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun <T> scoped(query: (String) -> Flow<T>): Flow<T> =
+        ServiceLocator.accounts.activeAccountFlow.flatMapLatest(query)
+
+    @Volatile private var lastUndoable: List<HarvestEventEntity>? = null
+
+    private fun currentCatalogVersion(): String =
+        CatalogRepository.normalizeCatalogVersion(ServiceLocator.catalog.catalogVersion)
+
+    private val _eventsVersion = MutableStateFlow(0L)
+    val eventsVersion: StateFlow<Long> = _eventsVersion
+
+    private fun bumpEventsVersion() {
+        _eventsVersion.value = _eventsVersion.value + 1L
+    }
+
+    suspend fun startSession(): Long {
+        sessionDao.activeSession(accountHash)?.let { closeSessionInternal(it) }
+        return sessionDao.insert(
+            SessionEntity(
+                accountHash = accountHash,
+                startedAt = System.currentTimeMillis(),
+                endedAt = null,
+                status = "active",
+                interruptionRanges = "[]",
+            )
+        )
+    }
+
+    suspend fun closeSession(sessionId: Long, interruptions: List<Pair<Long, Long>> = emptyList()) {
+        sessionDao.byId(sessionId)?.let { closeSessionInternal(it, interruptions) }
+    }
+
+    private suspend fun closeSessionInternal(
+        session: SessionEntity,
+        interruptions: List<Pair<Long, Long>> = emptyList(),
+    ) {
+        val merged = mergeInterruptions(session.interruptionRanges, interruptions)
+        sessionDao.update(
+            session.copy(
+                endedAt = System.currentTimeMillis(),
+                status = "finished",
+                interruptionRanges = merged,
+            )
+        )
+        sessionDao.deleteIfEmpty(session.id)
+    }
+
+    suspend fun cleanupInactiveSession(sessionId: Long?) {
+        if (sessionId == null) return
+        db.withTransaction {
+            sessionDao.deleteIfInactive(sessionId)
+            eventDao.deleteOrphanInactiveEvents(sessionId)
+            eventDao.deleteOrphanRevisions()
+        }
+    }
+
+    // 启动时清理 0 记录场次及其已删除/忽略的遗留事件，并清掉孤立修订
+    suspend fun pruneEmptySessions() {
+        db.withTransaction {
+            sessionDao.deleteInactiveSessions()
+            eventDao.deleteOrphanSessionEvents()
+            eventDao.deleteOrphanRevisions()
+        }
+    }
+
+    private fun mergeInterruptions(existing: String, extra: List<Pair<Long, Long>>): String {
+        return try {
+            val arr = JSONArray(existing)
+            extra.forEach { (s, e) -> arr.put(JSONObject().put("start", s).put("end", e)) }
+            arr.toString()
+        } catch (_: Exception) {
+            JSONArray().toString()
+        }
+    }
+
+    suspend fun addAutoEvent(
+        sessionId: Long,
+        species: Species,
+        quality: String,
+        capturedAt: Long,
+        evidenceJson: String,
+        isRadiant: Boolean = false,
+    ): String {
+        val id = UUID.randomUUID().toString()
+        eventDao.insert(
+            HarvestEventEntity(
+                id = id,
+                accountHash = accountHash,
+                sessionId = sessionId,
+                speciesId = species.id,
+                nameSnapshot = species.name,
+                category = species.category,
+                quantity = 1,
+                quality = quality,
+                capturedAt = capturedAt,
+                source = EventSource.AUTO,
+                status = EventStatus.CONFIRMED,
+                catalogVersion = currentCatalogVersion(),
+                evidenceJson = evidenceJson,
+                note = null,
+                isRadiant = isRadiant,
+            )
+        )
+        bumpEventsVersion()
+        return id
+    }
+
+    // 特写对话晚于普通吐司到达时，把刚写入的自动记录补升为焕彩，而不是丢弃或新增重复记录
+    suspend fun markEventRadiant(eventId: String): Boolean {
+        val event = eventDao.byId(eventId) ?: return false
+        if (event.isRadiant) return false
+        eventDao.update(event.copy(isRadiant = true))
+        bumpEventsVersion()
+        return true
+    }
+
+    suspend fun addPendingEvent(
+        sessionId: Long?,
+        nameSnapshot: String,
+        category: String,
+        capturedAt: Long,
+        evidenceJson: String,
+        isRadiant: Boolean = false,
+    ) {
+        eventDao.insert(
+            HarvestEventEntity(
+                id = UUID.randomUUID().toString(),
+                accountHash = accountHash,
+                sessionId = sessionId,
+                speciesId = null,
+                nameSnapshot = nameSnapshot,
+                category = category,
+                quantity = 1,
+                quality = Quality.UNKNOWN,
+                capturedAt = capturedAt,
+                source = EventSource.AUTO,
+                status = EventStatus.PENDING,
+                catalogVersion = "",
+                evidenceJson = evidenceJson,
+                note = null,
+                isRadiant = isRadiant,
+            )
+        )
+    }
+
+    suspend fun addManualEvent(
+        species: Species?,
+        nameSnapshot: String,
+        category: String,
+        quantity: Int,
+        quality: String,
+        capturedAt: Long,
+        isRadiant: Boolean = false,
+        note: String? = null,
+        evidenceJson: String? = null,
+        accountHashOverride: String? = null,
+    ): String {
+        val targetHash = AccountUidReader.sanitizeAccountHash(accountHashOverride ?: accountHash)
+        val eventId = UUID.randomUUID().toString()
+        eventDao.insert(
+            HarvestEventEntity(
+                id = eventId,
+                accountHash = targetHash,
+                sessionId = sessionDao.activeSession(targetHash)?.id,
+                speciesId = species?.id,
+                nameSnapshot = nameSnapshot,
+                category = category,
+                quantity = quantity,
+                quality = species?.quality ?: quality,
+                capturedAt = capturedAt,
+                source = EventSource.MANUAL,
+                status = EventStatus.CONFIRMED,
+                catalogVersion = currentCatalogVersion(),
+                evidenceJson = evidenceJson,
+                note = note,
+                isRadiant = isRadiant,
+            )
+        )
+        bumpEventsVersion()
+        return eventId
+    }
+
+    suspend fun eventById(eventId: String): HarvestEventEntity? = eventDao.byId(eventId)
+
+    suspend fun eventsWithEvidenceUri(uri: String): List<HarvestEventEntity> =
+        eventDao.eventsWithEvidenceUri(uri)
+
+    suspend fun updateEvent(event: HarvestEventEntity, origin: String) {
+        val before = eventDao.byId(event.id) ?: return
+        revisionDao.insert(
+            RevisionEntity(
+                eventId = event.id,
+                changedAt = System.currentTimeMillis(),
+                beforeJson = toJson(before).toString(),
+                afterJson = toJson(event).toString(),
+                origin = origin,
+            )
+        )
+        eventDao.update(event)
+        bumpEventsVersion()
+    }
+
+    suspend fun deleteEvent(eventId: String): HarvestEventEntity? {
+        val event = eventDao.byId(eventId) ?: return null
+        revisionDao.insert(
+            RevisionEntity(
+                eventId = event.id,
+                changedAt = System.currentTimeMillis(),
+                beforeJson = toJson(event).toString(),
+                afterJson = event.copy(status = EventStatus.DELETED).let { toJson(it).toString() },
+                origin = "delete",
+            )
+        )
+        eventDao.update(event.copy(status = EventStatus.DELETED))
+        runCatching { RadiantSupport.detachShotsFromEvent(appContext, eventId) }
+        bumpEventsVersion()
+        lastUndoable = listOf(event)
+        return event
+    }
+
+    suspend fun deleteEvents(ids: List<String>): Int {
+        val originals = mutableListOf<HarvestEventEntity>()
+        for (id in ids) {
+            val event = eventDao.byId(id) ?: continue
+            revisionDao.insert(
+                RevisionEntity(
+                    eventId = event.id,
+                    changedAt = System.currentTimeMillis(),
+                    beforeJson = toJson(event).toString(),
+                    afterJson = event.copy(status = EventStatus.DELETED).let { toJson(it).toString() },
+                    origin = "delete_batch",
+                )
+            )
+            eventDao.update(event.copy(status = EventStatus.DELETED))
+            runCatching { RadiantSupport.detachShotsFromEvent(appContext, event.id) }
+            originals += event
+        }
+        if (originals.isNotEmpty()) {
+            lastUndoable = originals
+            bumpEventsVersion()
+        }
+        return originals.size
+    }
+
+    suspend fun deletePendingByName(name: String) {
+        eventDao.deletePendingByName(accountHash, name)
+    }
+
+    suspend fun deleteSessions(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val linkedEventIds = runCatching { eventDao.eventIdsBySessions(ids) }.getOrDefault(emptyList())
+        eventDao.softDeleteBySessions(ids)
+        sessionDao.deleteByIds(ids)
+        linkedEventIds.forEach { eventId ->
+            runCatching { RadiantSupport.detachShotsFromEvent(appContext, eventId) }
+        }
+        bumpEventsVersion()
+        return ids.size
+    }
+
+    suspend fun undoLastDelete(): Boolean {
+        val remembered = lastUndoable
+        val targets = remembered ?: listOfNotNull(
+            eventDao.lastDeleted(accountHash)?.copy(status = EventStatus.CONFIRMED),
+        )
+        if (targets.isEmpty()) return false
+        for (restored in targets) {
+            eventDao.update(restored)
+            revisionDao.insert(
+                RevisionEntity(
+                    eventId = restored.id,
+                    changedAt = System.currentTimeMillis(),
+                    beforeJson = restored.copy(status = EventStatus.DELETED).let { toJson(it).toString() },
+                    afterJson = toJson(restored).toString(),
+                    origin = "undo",
+                )
+            )
+        }
+        lastUndoable = null
+        bumpEventsVersion()
+        return true
+    }
+
+    fun todayCount(fromTs: Long): Flow<Int> = scoped { eventDao.todayCount(it, fromTs) }
+    fun confirmedTotal(): Flow<Int> = scoped { eventDao.confirmedTotal(it) }
+    fun sessionCategoryCounts(): Flow<List<SessionCategoryCount>> = scoped { eventDao.sessionCategoryCounts(it) }
+    suspend fun eventsBySpecies(speciesId: String): List<HarvestEventEntity> = eventDao.eventsBySpecies(accountHash, speciesId)
+
+    suspend fun eventsBySpecies(speciesId: String, accountHashOverride: String): List<HarvestEventEntity> =
+        eventDao.eventsBySpecies(
+            AccountUidReader.sanitizeAccountHash(accountHashOverride),
+            speciesId,
+        )
+    fun todayByCategory(fromTs: Long): Flow<List<CategoryCount>> = scoped { eventDao.todayByCategory(it, fromTs) }
+    fun recentConfirmed(fromTs: Long, limit: Int): Flow<List<HarvestEventEntity>> = scoped { eventDao.recentConfirmed(it, fromTs, limit) }
+    fun recentSessions(limit: Int): Flow<List<SessionEntity>> = scoped { sessionDao.recentSessions(it, limit) }
+    fun sessionsWithConfirmed(limit: Int): Flow<List<SessionEntity>> = scoped { sessionDao.sessionsWithConfirmed(it, limit) }
+    suspend fun sessionById(id: Long): SessionEntity? = sessionDao.byId(id)
+    suspend fun allSessions(): List<SessionEntity> = sessionDao.allSessions(accountHash)
+    suspend fun sessionsSince(fromTs: Long): List<SessionEntity> = sessionDao.sessionsSince(accountHash, fromTs)
+    suspend fun confirmedSince(fromTs: Long): List<HarvestEventEntity> = eventDao.confirmedSince(accountHash, fromTs)
+    suspend fun pendingCountNow(): Int = eventDao.pendingCountNow(accountHash)
+    suspend fun allForExport(): List<HarvestEventEntity> = eventDao.allForExport(accountHash)
+    fun sessionEvents(sessionId: Long): Flow<List<HarvestEventEntity>> = scoped { eventDao.sessionEvents(it, sessionId) }
+    fun pendingEvents(): Flow<List<HarvestEventEntity>> = scoped { eventDao.pendingEvents(it) }
+    fun pendingCount(): Flow<Int> = scoped { eventDao.pendingCount(it) }
+
+    suspend fun claimDefaultAccount(newHash: String): Boolean {
+        val target = AccountUidReader.sanitizeAccountHash(newHash)
+        if (target == AccountUidReader.DEFAULT_ACCOUNT) return false
+        val moved = db.withTransaction {
+            val sessions = sessionDao.reassignAccount(AccountUidReader.DEFAULT_ACCOUNT, target)
+            val events = eventDao.reassignAccount(AccountUidReader.DEFAULT_ACCOUNT, target)
+            sessions + events > 0
+        }
+        if (moved) bumpEventsVersion()
+        return moved
+    }
+
+    suspend fun reassignAccountData(fromHash: String, toHash: String) {
+        val from = AccountUidReader.sanitizeAccountHash(fromHash)
+        val to = AccountUidReader.sanitizeAccountHash(toHash)
+        if (from == to) return
+        db.withTransaction {
+            sessionDao.reassignAccount(from, to)
+            eventDao.reassignAccount(from, to)
+        }
+        lastUndoable = null
+        bumpEventsVersion()
+    }
+
+    suspend fun deleteAccountData(accountHash: String) {
+        val target = AccountUidReader.sanitizeAccountHash(accountHash)
+        db.withTransaction {
+            eventDao.deleteRevisionsByAccount(target)
+            eventDao.deleteByAccount(target)
+            sessionDao.deleteByAccount(target)
+        }
+        lastUndoable = null
+        bumpEventsVersion()
+    }
+
+    suspend fun accountDataCounts(accountHash: String): Pair<Int, Int> {
+        val target = AccountUidReader.sanitizeAccountHash(accountHash)
+        return eventDao.countByAccount(target) to sessionDao.countByAccount(target)
+    }
+
+    suspend fun speciesBagStats(): Map<String, SpeciesBagStat> =
+        eventDao.bagStatsBySpecies(accountHash)
+            .filterNotNull()
+            .associate { row ->
+                (row.k ?: "") to SpeciesBagStat(
+                    total = row.totalQty,
+                    radiant = row.radiantQty,
+                    manualRadiant = row.manualRadiantQty,
+                    lastAt = row.lastAt,
+                )
+            }
+
+    suspend fun lastCapturedAt(speciesId: String): Long? = eventDao.lastCapturedAt(accountHash, speciesId)
+
+    suspend fun exportJson(catalogVersion: String): String {
+        val sessions = sessionDao.allSessions(accountHash)
+        val events = eventDao.allForExport(accountHash)
+        val root = JSONObject()
+            .put("schemaVersion", 1)
+            .put("app", "PetitDiary")
+            .put("catalogVersion", CatalogRepository.normalizeCatalogVersion(catalogVersion))
+            .put("exportedAt", System.currentTimeMillis())
+        val sArr = JSONArray()
+        sessions.forEach { sArr.put(toJson(it)) }
+        val eArr = JSONArray()
+        events.forEach { eArr.put(toJson(it, normalizeCatalogVersion = true)) }
+        root.put("sessions", sArr).put("events", eArr)
+        return root.toString(2)
+    }
+
+    suspend fun importJson(json: String, fallbackCatalogVersion: String = ""): RecordImportResult {
+        val root = JSONObject(json)
+        val sessionsArr = root.optJSONArray("sessions") ?: JSONArray()
+        val eventsArr = root.optJSONArray("events")
+            ?: throw IllegalArgumentException("不是收获记录 JSON：缺少 events 字段")
+        val catalog = ServiceLocator.catalog
+        val currentVersion = catalog.catalogVersion.ifBlank { fallbackCatalogVersion }
+        var sessionsAdded = 0
+        var eventsAdded = 0
+        var eventsSkipped = 0
+        db.withTransaction {
+            val existingSessions = sessionDao.allSessions(accountHash).toMutableList()
+            val sessionMap = mutableMapOf<Long, Long>()
+            for (i in 0 until sessionsArr.length()) {
+                val o = sessionsArr.optJSONObject(i) ?: continue
+                val oldId = o.optLong("id", -1L)
+                val started = o.optLong("startedAt", 0L)
+                if (started <= 0L) continue
+                val ended = if (o.has("endedAt") && !o.isNull("endedAt")) o.optLong("endedAt", started) else null
+                val rawStatus = o.optString("status", "finished").ifBlank { "finished" }
+                val status = if (rawStatus == "active") "finished" else rawStatus
+                val interruptions = o.optString("interruptionRanges", "[]").ifBlank { "[]" }
+                val match = existingSessions.firstOrNull {
+                    it.startedAt == started && it.endedAt == ended && it.status == status && it.interruptionRanges == interruptions
+                }
+                val localId = if (match != null) {
+                    match.id
+                } else {
+                    val newId = sessionDao.insert(
+                        SessionEntity(
+                            accountHash = accountHash,
+                            startedAt = started,
+                            endedAt = ended,
+                            status = status,
+                            interruptionRanges = interruptions,
+                        )
+                    )
+                    existingSessions.add(
+                        SessionEntity(
+                            id = newId,
+                            accountHash = accountHash,
+                            startedAt = started,
+                            endedAt = ended,
+                            status = status,
+                            interruptionRanges = interruptions,
+                        )
+                    )
+                    sessionsAdded++
+                    newId
+                }
+                if (oldId >= 0L) sessionMap[oldId] = localId
+            }
+            for (i in 0 until eventsArr.length()) {
+                val o = eventsArr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").ifBlank { UUID.randomUUID().toString() }
+                if (eventDao.byId(id) != null) {
+                    eventsSkipped++
+                    continue
+                }
+                val name = o.optString("nameSnapshot", "").trim()
+                if (name.isEmpty()) {
+                    eventsSkipped++
+                    continue
+                }
+                val rawCategory = o.optString("category", "")
+                val rawSpeciesId = o.optString("speciesId", "").takeIf { it.isNotBlank() && it != "null" }
+                val catalogSpecies = rawSpeciesId?.let { catalog.byId(it) } ?: catalog.exactMatch(name)
+                val category = rawCategory.takeIf { it in Category.ALL }
+                    ?: catalogSpecies?.category
+                    ?: run { eventsSkipped++; continue }
+                val capturedAt = o.optLong("capturedAt", 0L)
+                if (capturedAt <= 0L) {
+                    eventsSkipped++
+                    continue
+                }
+                val oldSession = if (o.has("sessionId") && !o.isNull("sessionId")) o.optLong("sessionId", -1L) else null
+                val quantity = o.optInt("quantity", 1).coerceAtLeast(1)
+                val quality = o.optString("quality", Quality.UNKNOWN).takeIf { it in Quality.ALL } ?: Quality.UNKNOWN
+                val source = o.optString("source", EventSource.MANUAL)
+                    .takeIf { it == EventSource.AUTO || it == EventSource.MANUAL } ?: EventSource.MANUAL
+                val status = o.optString("status", EventStatus.CONFIRMED).let {
+                    if (it == EventStatus.CONFIRMED || it == EventStatus.PENDING || it == EventStatus.IGNORED) it
+                    else EventStatus.CONFIRMED
+                }
+                val catalogVersion = CatalogRepository.normalizeCatalogVersion(
+                    o.optString("catalogVersion", "").ifBlank {
+                        catalogSpecies?.source ?: currentVersion
+                    },
+                )
+                val evidence = o.optJSONObject("evidence")?.toString()
+                    ?: o.optString("evidence", "").takeIf { it.isNotBlank() && it != "null" }
+                val note = o.optString("note", "").takeIf { it.isNotBlank() && it != "null" }
+                eventDao.insert(
+                    HarvestEventEntity(
+                        id = id,
+                        accountHash = accountHash,
+                        sessionId = oldSession?.let { sessionMap[it] },
+                        speciesId = catalogSpecies?.id ?: rawSpeciesId,
+                        nameSnapshot = name,
+                        category = category,
+                        quantity = quantity,
+                        quality = quality,
+                        capturedAt = capturedAt,
+                        source = source,
+                        status = status,
+                        catalogVersion = catalogVersion,
+                        evidenceJson = evidence,
+                        note = note,
+                        isRadiant = o.optBoolean("isRadiant", false),
+                    )
+                )
+                eventsAdded++
+            }
+        }
+        if (eventsAdded > 0 || sessionsAdded > 0) bumpEventsVersion()
+        return RecordImportResult(sessionsAdded, eventsAdded, eventsSkipped)
+    }
+
+    private fun toJson(s: SessionEntity) = JSONObject()
+        .put("id", s.id)
+        .put("startedAt", s.startedAt)
+        .put("endedAt", s.endedAt)
+        .put("status", s.status)
+        .put("interruptionRanges", s.interruptionRanges)
+
+    private fun toJson(e: HarvestEventEntity, normalizeCatalogVersion: Boolean = false) = JSONObject()
+        .put("id", e.id)
+        .put("sessionId", e.sessionId)
+        .put("speciesId", e.speciesId)
+        .put("nameSnapshot", e.nameSnapshot)
+        .put("category", e.category)
+        .put("quantity", e.quantity)
+        .put("quality", e.quality)
+        .put("capturedAt", e.capturedAt)
+        .put("source", e.source)
+        .put("status", e.status)
+        .put("catalogVersion", if (normalizeCatalogVersion) CatalogRepository.normalizeCatalogVersion(e.catalogVersion) else e.catalogVersion)
+        .put("evidence", e.evidenceJson?.let { runCatching { JSONObject(it) }.getOrNull() })
+        .put("note", e.note)
+        .put("isRadiant", e.isRadiant)
+
+    companion object {
+        @Volatile private var instance: HarvestRepository? = null
+        fun get(context: Context): HarvestRepository = instance ?: synchronized(this) {
+            instance ?: HarvestRepository(context).also { instance = it }
+        }
+    }
+}

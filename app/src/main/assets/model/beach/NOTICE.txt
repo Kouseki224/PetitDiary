@@ -1,0 +1,6 @@
+Beachcombing target detector model asset:
+- beachcombing_det_int8.onnx
+
+Source: https://github.com/huanxin886/PetitMeow (resource/resource/model/detect/beachcombing/)
+License: AGPL-3.0-only (as declared by the PetitMeow repository)
+Used for local offline shore-target detection to assist category hints and capture timing; failure falls back to existing recognition.

@@ -1,0 +1,7 @@
+Icon fallback model assets:
+- backpack_item_int8.onnx
+- backpack_item_bank.bin
+
+Source: https://github.com/huanxin886/PetitMeow (resource/resource/model/mobile_exp/)
+License: AGPL-3.0-only (as declared by the PetitMeow repository)
+Used for local offline icon recognition of harvest toast badges.

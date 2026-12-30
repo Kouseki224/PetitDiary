@@ -1,0 +1,42 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+ocr-core/build/
+local.properties
+captures/
+dist/
+*.apk
+*.aab
+
+# Signing secrets and local environment
+keystore.properties
+keystore/
+*.jks
+*.keystore
+*.b64
+*.p12
+*.pem
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local runtime material
+*.mp4
+*.log
+rec/
+rec-test/
+
+# Python caches / local environments
+__pycache__/
+*.pyc
+.venv/
+venv/

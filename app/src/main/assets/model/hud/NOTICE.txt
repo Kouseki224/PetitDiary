@@ -1,0 +1,6 @@
+HUD tiny classifier weights:
+- hud_icon_tiny.bin (converted from hud_icon_tiny_weights.inc)
+
+Source: https://github.com/huanxin886/PetitMeow (agent/src/perception/hud_icon_tiny_weights.inc)
+License: AGPL-3.0-only (as declared by the PetitMeow repository)
+Used for local offline HUD tool/fishing-state classification; slot coordinates use 1280x720 reference geometry.

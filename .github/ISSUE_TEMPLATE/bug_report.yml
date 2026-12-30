@@ -1,0 +1,43 @@
+name: Bug Report
+description: 报告可复现的问题；上传截图或日志前请遮挡 UID、昵称等个人信息
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开...
+        2. 进入...
+        3. 看到...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: 应用版本
+      placeholder: 例如 1.1.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      placeholder: 例如 小米 14 / Android 15 / HyperOS 2
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或补充信息
+      description: 请先删除/遮挡 UID、昵称、聊天内容，不要上传完整录屏或含真实 UID 的导出 JSON。
+    validations:
+      required: false
