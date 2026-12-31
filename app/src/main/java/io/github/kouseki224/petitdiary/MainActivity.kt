@@ -554,7 +554,7 @@ private fun TabHost(
             ) { it / 4 } + fadeOut(tween(140)),
             modifier = Modifier.fillMaxSize().zIndex(2f),
         ) {
-            val sub = lastSub
+            val sub = currentSub ?: lastSub
             if (sub != null) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     key(sub) {

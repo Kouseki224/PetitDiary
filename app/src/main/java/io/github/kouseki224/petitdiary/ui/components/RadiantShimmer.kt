@@ -10,9 +10,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -67,15 +71,31 @@ private fun alternateEase(clock: Float, offset: Float): Float {
 }
 
 private val LocalRadiantShimmerPhase = compositionLocalOf<State<Float>?> { null }
+private val LocalRadiantShimmerDemand = compositionLocalOf<RadiantShimmerDemand?> { null }
 
-// 一组同位焕彩卡片共享一个 VSync 时钟；不可见时返回 null，卡片保持静态背景
+private class RadiantShimmerDemand {
+    var activeCount by mutableIntStateOf(0)
+        private set
+
+    fun acquire() {
+        activeCount += 1
+    }
+
+    fun release() {
+        if (activeCount > 0) activeCount -= 1
+    }
+}
+
+// 一组同位焕彩卡片共享一个 VSync 时钟；仅在可见且存在活跃卡片时启动，不可见返回 null
 @Composable
 fun RadiantShimmerHost(content: @Composable () -> Unit) {
     val tabVisible = LocalTabVisible.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val demand = remember { RadiantShimmerDemand() }
     val visible = tabVisible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val phase: State<Float>? = if (visible) {
+    val animate = visible && demand.activeCount > 0
+    val phase: State<Float>? = if (animate) {
         val transition = rememberInfiniteTransition(label = "radiantShimmerHost")
         transition.animateFloat(
             initialValue = 0f,
@@ -89,7 +109,11 @@ fun RadiantShimmerHost(content: @Composable () -> Unit) {
     } else {
         null
     }
-    CompositionLocalProvider(LocalRadiantShimmerPhase provides phase, content = content)
+    CompositionLocalProvider(
+        LocalRadiantShimmerPhase provides phase,
+        LocalRadiantShimmerDemand provides demand,
+        content = content,
+    )
 }
 
 // 焕彩卡片流光 A+C 星砂珠光：暖冷双珠光呼吸作底 + 轻微珠光 + 星芒/微点错峰闪烁，只画在可见焕彩卡片
@@ -100,6 +124,11 @@ fun RadiantShimmerOverlay(
     strength: Float = 1f,
 ) {
     if (!active) return
+    val demand = LocalRadiantShimmerDemand.current
+    DisposableEffect(demand) {
+        demand?.acquire()
+        onDispose { demand?.release() }
+    }
     val dark = LocalDiaryTokens.current.dark
     val sharedPhase = LocalRadiantShimmerPhase.current ?: return
     Box(

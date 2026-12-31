@@ -28,8 +28,12 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
@@ -114,6 +118,10 @@ class RecognitionController(
     private var job: Job? = null
     private val statsFlow = MutableStateFlow(Stats())
     val stats: StateFlow<Stats> = statsFlow
+    val recordedCount: StateFlow<Long> = statsFlow
+        .map { it.eventsEmitted }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), statsFlow.value.eventsEmitted)
 
     // 识别放到低优先级独立线程，避免与游戏渲染争抢 CPU 导致掉帧
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->

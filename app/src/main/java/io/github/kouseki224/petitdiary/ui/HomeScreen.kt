@@ -82,7 +82,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.kouseki224.petitdiary.AppNav
 import io.github.kouseki224.petitdiary.LocalTabVisible
@@ -96,7 +95,6 @@ import io.github.kouseki224.petitdiary.data.SettingsRepository
 import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.di.ServiceLocator
-import io.github.kouseki224.petitdiary.recognition.RecognitionController
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
@@ -187,7 +185,7 @@ fun HomeScreen(
 
     val tabVisible = LocalTabVisible.current
     val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, false)
-    val engineStats by rememberVisibleFlow(controller.stats, tabVisible, RecognitionController.Stats())
+    val recordedCount by rememberVisibleFlow(controller.recordedCount, tabVisible, 0L)
     val isPaused by rememberVisibleFlow(controller.isPausedFlow, tabVisible, false)
     val pendingCount by rememberVisibleFlow(UiStateCache.pendingCount, tabVisible, 0)
     val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
@@ -216,7 +214,12 @@ fun HomeScreen(
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
     }
-    val guideReplayTick by ServiceLocator.homeGuideReplayTickFlow.collectAsStateWithLifecycle()
+    val replayTickInitial = remember { ServiceLocator.homeGuideReplayTickSnapshot() }
+    val guideReplayTick by rememberVisibleFlow(
+        ServiceLocator.homeGuideReplayTickFlow,
+        tabVisible,
+        replayTickInitial,
+    )
     var handledReplayTick by remember { mutableIntStateOf(guideReplayTick) }
     var guideStep by rememberSaveable { mutableStateOf<Int?>(null) }
     var guideAppearancePending by rememberSaveable { mutableStateOf(false) }
@@ -502,7 +505,7 @@ fun HomeScreen(
                 BentoHero(
                     active = captureActive,
                     elapsedBase = elapsedBase,
-                    recorded = engineStats.eventsEmitted,
+                    recorded = recordedCount,
                     pending = pendingCount,
                     paused = isPaused,
                     autoPause = autoPausePref,

@@ -70,6 +70,8 @@ object ServiceLocator {
         homeGuideReplayTick.value += 1
     }
 
+    fun homeGuideReplayTickSnapshot(): Int = homeGuideReplayTick.value
+
     fun init(application: Application) {
         app = application
         appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

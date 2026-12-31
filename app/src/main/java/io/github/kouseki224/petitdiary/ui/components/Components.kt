@@ -229,7 +229,9 @@ fun Modifier.pressClickable(
 
 // 图标解码放 IO 线程并缓存，滚动时不再逐格在主线程解 webp。
 // 317 张 ≤128px 图标每张约 64KB，缓存放大到 32MB 避免翻回时反复解码/抖动。
-private val iconCache = android.util.LruCache<String, android.graphics.Bitmap>(32 * 1024 * 1024)
+private val iconCache = object : android.util.LruCache<String, android.graphics.Bitmap>(32 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+}
 
 /** 后台预加载图鉴图标：顺序解码填满缓存，滚动时直接命中内存，不再触发 IO 解码。 */
 suspend fun preloadIcons(context: android.content.Context, paths: List<String>) {
@@ -276,10 +278,10 @@ fun CatalogIcon(iconPath: String?, size: Dp, modifier: Modifier = Modifier, bare
             ),
         contentAlignment = Alignment.Center,
     ) {
-        val bmp = bitmap
-        if (bmp != null) {
+        val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+        if (imageBitmap != null) {
             Image(
-                bitmap = bmp.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize().padding(if (bare) 0.dp else 2.dp),
                 contentScale = ContentScale.Fit,
@@ -470,8 +472,7 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun rememberSpeciesList(): List<Species> {
-    val catalog = ServiceLocator.catalog
-    return catalog.speciesFlow.collectAsStateWithLifecycle().value
+    return ServiceLocator.catalog.speciesFlow.collectAsStateWithLifecycle().value
 }
 
 @Composable

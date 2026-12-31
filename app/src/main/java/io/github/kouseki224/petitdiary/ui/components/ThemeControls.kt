@@ -107,10 +107,10 @@ fun ThemeAssetImage(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val bmp = bitmap
-        if (bmp != null) {
+        val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+        if (imageBitmap != null) {
             Image(
-                bitmap = bmp.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = accent.label,
                 modifier = Modifier.fillMaxSize().padding(if (circular) 0.dp else 1.dp),
                 contentScale = if (circular) ContentScale.Crop else ContentScale.Fit,
@@ -156,7 +156,45 @@ fun ThemeMotif(
             Triple(0.80f, 0.24f, Color.White.copy(alpha = 0.24f)),
         )
     }
-    Canvas(modifier) {
+    Canvas(
+        modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) {
+                return@drawWithCache onDrawBehind { }
+            }
+            val glowCenter1 = Offset(w * 0.86f, h * 0.12f)
+            val glowCenter2 = Offset(w * 0.08f, h * 0.98f)
+            val glowRadius1 = w * 0.46f
+            val glowRadius2 = w * 0.38f
+            val glowBrush1 = Brush.radialGradient(
+                colors = listOf(t.heroHi.copy(alpha = 1f), Color.Transparent),
+                center = glowCenter1,
+                radius = glowRadius1,
+            )
+            val glowBrush2 = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                center = glowCenter2,
+                radius = glowRadius2,
+            )
+            onDrawBehind {
+                val phaseValue = phase.value
+                val wave = sin(phaseValue * 2.0 * Math.PI).toFloat()
+                val pulse = (wave + 1f) / 2f
+                drawCircle(
+                    brush = glowBrush1,
+                    radius = glowRadius1,
+                    center = glowCenter1,
+                    alpha = 0.24f + 0.10f * pulse,
+                )
+                drawCircle(
+                    brush = glowBrush2,
+                    radius = glowRadius2,
+                    center = glowCenter2,
+                )
+            }
+        },
+    ) {
         val phaseValue = phase.value
         val w = size.width
         val h = size.height
@@ -164,26 +202,6 @@ fun ThemeMotif(
         val white = Color.White
         val wave = sin(phaseValue * 2.0 * Math.PI).toFloat()
         val pulse = (wave + 1f) / 2f
-
-        // 光晕与柔和底色，给大卡带一点空气感
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(t.heroHi.copy(alpha = 0.24f + 0.10f * pulse), Color.Transparent),
-                center = Offset(w * 0.86f, h * 0.12f),
-                radius = w * 0.46f,
-            ),
-            radius = w * 0.46f,
-            center = Offset(w * 0.86f, h * 0.12f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(white.copy(alpha = 0.10f), Color.Transparent),
-                center = Offset(w * 0.08f, h * 0.98f),
-                radius = w * 0.38f,
-            ),
-            radius = w * 0.38f,
-            center = Offset(w * 0.08f, h * 0.98f),
-        )
 
         when {
             accent == ThemeAccent.YUNGUO -> {

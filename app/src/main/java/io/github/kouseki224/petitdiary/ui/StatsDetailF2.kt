@@ -808,11 +808,15 @@ private fun F2CalendarCard(
         val day = daysMap[dayKey] ?: return emptyList()
         return day.species.filter { (activeCalSpecies == null || it.name == activeCalSpecies) && (category == null || it.category == category) }
     }
-    val vals = monthKeys.associateWith { key -> selectedSpecies(key).sumOf { it.count } }
+    val vals = remember(daysMap, monthKeys, activeCalSpecies, category) {
+        monthKeys.associateWith { key -> selectedSpecies(key).sumOf { it.count } }
+    }
     val maxVal = vals.values.maxOrNull() ?: 0
     val activeDays = vals.values.count { it > 0 }
     val monthTotal = vals.values.sum()
-    val monthQ = qualityCounts(monthKeys.flatMap { selectedSpecies(it) })
+    val monthQ = remember(daysMap, monthKeys, activeCalSpecies, category) {
+        qualityCounts(monthKeys.flatMap { selectedSpecies(it) })
+    }
     val baseUnit = category?.let { categoryUnit(it) } ?: "个"
     val unit = activeCalSpecies?.let { name ->
         speciesPool.firstOrNull { it.name == name }?.let { categoryUnit(it.category) } ?: baseUnit
@@ -1145,7 +1149,9 @@ private fun F2InlineDayCard(
             if (species.isEmpty()) {
                 Text("当日暂无物种记录", fontSize = 9.5.sp, color = muted, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), textAlign = TextAlign.Center)
             } else {
-                val sorted = species.sortedWith(compareBy({ speciesRarityRank(it) }, { -it.count }, { it.name }))
+                val sorted = remember(species) {
+                    species.sortedWith(compareBy({ speciesRarityRank(it) }, { -it.count }, { it.name }))
+                }
                 val dark = LocalDarkTheme.current
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     sorted.forEach { s ->
@@ -1159,9 +1165,11 @@ private fun F2InlineDayCard(
             }
         }
         Spacer(Modifier.height(10.dp))
-        val hours = (if (category == null) day.hourly else day.hourlyByCategory[category].orEmpty())
-            .filter { it.count > 0 }
-            .sortedBy { (it.hour - 6 + 24) % 24 }
+        val hours = remember(day, category) {
+            (if (category == null) day.hourly else day.hourlyByCategory[category].orEmpty())
+                .filter { it.count > 0 }
+                .sortedBy { (it.hour - 6 + 24) % 24 }
+        }
         F2Card(padding = 12.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("06:00 起分时段（本地时间）", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = ink, modifier = Modifier.weight(1f))
@@ -1844,32 +1852,34 @@ private fun F2SpeciesTab(
 ) {
     val dayMap = remember(bundle.days) { bundle.days.associateBy { it.dayKey } }
     val day = dayOverride ?: dayMap[selectedDay]
-    val daySpecies = filterCat(day?.species ?: emptyList(), category)
-    val allSpecies = filterCat(bundle.species, category)
+    val daySpecies = remember(day, category) { filterCat(day?.species ?: emptyList(), category) }
+    val allSpecies = remember(bundle.species, category) { filterCat(bundle.species, category) }
     val scopeSpecies = if (scope == 0) daySpecies else allSpecies
     val scopeDuration = if (scope == 0) (day?.durationSecs ?: 0L) else sessionsForCategory(bundle, category).sumOf { it.durationSecs }
     val scopeProfit = stats.calcProfit(scopeSpecies, scopeDuration)
     val multiplier = if (scopeProfit.direct > 0.0) scopeProfit.strategy / scopeProfit.direct else 1.0
     val scopeTotal = scopeSpecies.sumOf { it.count }.coerceAtLeast(1)
-    val filtered = scopeSpecies.filter { s ->
-        val matchQuery = query.isBlank() || s.name.lowercase().contains(query.trim().lowercase())
-        val matchFilter = when (filter) {
-            "rare" -> s.quality == Quality.GOLD || s.quality == Quality.PURPLE
-            "gold" -> s.quality == Quality.GOLD
-            "purple" -> s.quality == Quality.PURPLE
-            "gray" -> s.quality != Quality.GOLD && s.quality != Quality.PURPLE
-            "radiant" -> s.radiantCount > 0
-            else -> true
-        }
-        matchQuery && matchFilter
-    }.sortedWith(
-        when (sort) {
-            "rarity" -> compareBy<SpeciesStat>({ speciesRarityRank(it) }, { -it.count }, { it.name })
-            "recent" -> compareByDescending<SpeciesStat> { it.lastCapturedAt ?: Long.MIN_VALUE }.thenByDescending { it.count }
-            "coins" -> compareByDescending<SpeciesStat> { effectiveBaseCoins(it, radiantSell) }.thenByDescending { it.count }
-            else -> compareByDescending<SpeciesStat> { it.count }.thenBy { it.name }
-        },
-    )
+    val filtered = remember(scopeSpecies, query, filter, sort, radiantSell) {
+        scopeSpecies.filter { s ->
+            val matchQuery = query.isBlank() || s.name.lowercase().contains(query.trim().lowercase())
+            val matchFilter = when (filter) {
+                "rare" -> s.quality == Quality.GOLD || s.quality == Quality.PURPLE
+                "gold" -> s.quality == Quality.GOLD
+                "purple" -> s.quality == Quality.PURPLE
+                "gray" -> s.quality != Quality.GOLD && s.quality != Quality.PURPLE
+                "radiant" -> s.radiantCount > 0
+                else -> true
+            }
+            matchQuery && matchFilter
+        }.sortedWith(
+            when (sort) {
+                "rarity" -> compareBy<SpeciesStat>({ speciesRarityRank(it) }, { -it.count }, { it.name })
+                "recent" -> compareByDescending<SpeciesStat> { it.lastCapturedAt ?: Long.MIN_VALUE }.thenByDescending { it.count }
+                "coins" -> compareByDescending<SpeciesStat> { effectiveBaseCoins(it, radiantSell) }.thenByDescending { it.count }
+                else -> compareByDescending<SpeciesStat> { it.count }.thenBy { it.name }
+            },
+        )
+    }
     val totalCount = filtered.sumOf { it.count }
     val totalCoins = filtered.sumOf { (effectiveBaseCoins(it, radiantSell) * multiplier).roundToInt() }
     val dirty = query.isNotBlank() || filter != "all"
