@@ -10,8 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -148,26 +146,29 @@ internal fun StatsRadiantMark(modifier: Modifier = Modifier) {
         if (sweepState != null) {
             Box(
                 Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.62f)
+                    .matchParentSize()
                     .graphicsLayer {
                         val phase = sweepState.value
                         if (phase < 0f) {
                             alpha = 0f
                         } else {
                             alpha = 1f
-                            val bandWidth = size.width
-                            val totalWidth = bandWidth / 0.62f
+                            val totalWidth = size.width
+                            val bandWidth = totalWidth * 0.62f
                             translationX = -bandWidth + (totalWidth + bandWidth) * phase
                         }
                     }
                     .drawWithCache {
+                        val bandWidth = size.width * 0.62f
+                        val bandHeight = size.height
                         val brush = Brush.linearGradient(
                             colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent),
                             start = Offset(0f, 0f),
-                            end = Offset(size.width, size.height),
+                            end = Offset(bandWidth, bandHeight),
                         )
-                        onDrawBehind { drawRect(brush = brush, size = size) }
+                        onDrawBehind {
+                            drawRect(brush = brush, topLeft = Offset.Zero, size = Size(bandWidth, bandHeight))
+                        }
                     },
             )
         }
@@ -188,7 +189,6 @@ internal fun StatsRadiantMark(modifier: Modifier = Modifier) {
 internal fun StatsRadiantChipOverlay(
     borderColors: List<Color>,
     accent: Color,
-    starColor: Color = accent,
     modifier: Modifier = Modifier,
 ) {
     if (borderColors.size < 2) return
@@ -197,8 +197,6 @@ internal fun StatsRadiantChipOverlay(
     val density = LocalDensity.current
     val strokePx = with(density) { 1.5.dp.toPx() }
     val cornerPx = with(density) { 10.dp.toPx() }
-    val starInner = with(density) { 5.dp.toPx() }
-    val starCenterX = with(density) { 12.dp.toPx() }
     Box(
         modifier.drawWithCache {
             val w = size.width
@@ -317,15 +315,6 @@ internal fun StatsRadiantChipOverlay(
                     }
                 }
 
-                val wave = (sin(p * 2f * PI.toFloat()) + 1f) * 0.5f
-                val starScale = (0.88f + 0.24f * wave) * starInner
-                withTransform({
-                    translate(left = starCenterX, top = h / 2f)
-                    rotate(degrees = 12f * wave, pivot = Offset.Zero)
-                    scale(scaleX = starScale, scaleY = starScale, pivot = Offset.Zero)
-                }) {
-                    drawPath(path = sparkle, color = starColor.copy(alpha = 0.80f + 0.20f * wave))
-                }
             }
         },
     )

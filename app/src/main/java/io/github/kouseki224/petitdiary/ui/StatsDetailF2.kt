@@ -1255,6 +1255,9 @@ private fun F2InlineDayCard(
 }
 
 
+private val F2SunStarLight = Color(0xFFB87316)
+private val F2SunStarDark = Color(0xFFFFD166)
+
 // 焕彩芯片的描边跑马灯改用品质色渐变
 private fun radiantMarqueeColors(quality: String): List<Color> = when (quality) {
     Quality.GOLD -> listOf(Color(0xFFF7D77C), Color(0xFFE8A317), Color(0xFFFFF0B8), Color(0xFFC58A16))
@@ -1270,6 +1273,7 @@ private fun F2DailySpeciesChip(
 ) {
     val qc = f2Quality(species.quality)
     if (species.radiantCount > 0) {
+        val sweep = LocalStatsRadiantSweep.current
         val marquee = remember(species.quality) { radiantMarqueeColors(species.quality) }
         val shape = RoundedCornerShape(10.dp)
         val tokens = LocalDiaryTokens.current
@@ -1277,19 +1281,36 @@ private fun F2DailySpeciesChip(
             Brush.linearGradient(listOf(tokens.pinkSoft, tokens.lilacSoft, tokens.skySoft))
         }
         val inkColor = MaterialTheme.colorScheme.onSurface
+        val starColor = if (dark) F2SunStarDark else F2SunStarLight
         Box(
             Modifier
                 .shadow(2.dp, shape, ambientColor = tokens.ink.copy(alpha = 0.10f), spotColor = tokens.ink.copy(alpha = 0.10f))
                 .clip(shape)
                 .background(bgBrush, shape),
         ) {
-            val starColor = if (dark) Color(0xFFFFD166) else Color(0xFFB87316)
-            StatsRadiantChipOverlay(marquee, qc, starColor, Modifier.matchParentSize())
+            StatsRadiantChipOverlay(marquee, qc, Modifier.matchParentSize())
             Row(
                 Modifier.padding(start = 7.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.width(10.dp))
+                Icon(
+                    AppIcons.Sparkle,
+                    null,
+                    Modifier
+                        .size(10.dp)
+                        .graphicsLayer {
+                            val p = sweep?.value ?: -1f
+                            if (p >= 0f) {
+                                val wave = (sin(p * 4f * PI.toFloat()) + 1f) * 0.5f
+                                rotationZ = 18f * wave
+                                val sc = 0.86f + 0.28f * wave
+                                scaleX = sc
+                                scaleY = sc
+                                alpha = 0.82f + 0.18f * wave
+                            }
+                        },
+                    tint = starColor,
+                )
                 Spacer(Modifier.width(4.dp))
                 Box(
                     Modifier
