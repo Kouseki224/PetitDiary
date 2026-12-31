@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,14 +84,28 @@ internal fun RadiantShareSheet(
     var hideUid by remember { mutableStateOf(true) }
     var shots by remember(species.id) { mutableStateOf<List<RadiantShot>>(emptyList()) }
     var shotsLoading by remember(species.id) { mutableStateOf(true) }
-    var shotBitmap by remember(species.id) { mutableStateOf<Bitmap?>(null) }
+    val shotBitmapState = remember(species.id) { mutableStateOf<Bitmap?>(null) }
+    var shotBitmap by shotBitmapState
     var quote by remember(species.id) { mutableStateOf(RadiantQuote.fallback(species.name)) }
     var sharing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    val latestPreview = rememberUpdatedState(shotBitmap)
+    val activeRenders = remember(species.id) { java.util.concurrent.atomic.AtomicInteger(0) }
+    val disposed = remember(species.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    fun releaseRender() {
+        if (activeRenders.decrementAndGet() == 0 && disposed.get()) {
+            val bmp = shotBitmapState.value
+            shotBitmapState.value = null
+            if (bmp != null && !bmp.isRecycled) runCatching { bmp.recycle() }
+        }
+    }
     DisposableEffect(species.id) {
         onDispose {
-            latestPreview.value?.let { bmp -> if (!bmp.isRecycled) runCatching { bmp.recycle() } }
+            disposed.set(true)
+            if (activeRenders.get() == 0) {
+                val bmp = shotBitmapState.value
+                shotBitmapState.value = null
+                if (bmp != null && !bmp.isRecycled) runCatching { bmp.recycle() }
+            }
         }
     }
 
@@ -106,8 +119,8 @@ internal fun RadiantShareSheet(
             Triple(list, bmp, loadedQuote)
         }
         shots = loaded.first
-        shotBitmap?.let { old -> if (!old.isRecycled) runCatching { old.recycle() } }
-        shotBitmap = loaded.second
+        shotBitmapState.value?.let { old -> if (!old.isRecycled) runCatching { old.recycle() } }
+        shotBitmapState.value = loaded.second
         quote = loaded.third
         shotsLoading = false
     }
@@ -150,18 +163,23 @@ internal fun RadiantShareSheet(
         val shot = shotBitmap
         val ts = displayAt
         val quoteNow = quote
+        activeRenders.incrementAndGet()
         scope.launch {
-            val uri = runCatching {
-                withContext(Dispatchers.IO) {
-                    val generated = prepareShareBitmap(styleNow, hideNow, shot, ts, quoteNow) ?: return@withContext null
-                    try {
-                        RadiantShareSupport.writeTempShareFile(context, generated)
-                    } finally {
-                        runCatching { generated.recycle() }
+            val uri = try {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val generated = prepareShareBitmap(styleNow, hideNow, shot, ts, quoteNow) ?: return@withContext null
+                        try {
+                            RadiantShareSupport.writeTempShareFile(context, generated)
+                        } finally {
+                            runCatching { generated.recycle() }
+                        }
                     }
-                }
-            }.getOrNull()
-            sharing = false
+                }.getOrNull()
+            } finally {
+                sharing = false
+                releaseRender()
+            }
             if (uri != null) {
                 RadiantShareSupport.shareImage(context, uri, RadiantShareSupport.shareText(species), "分享焕彩收藏")
             } else {
@@ -178,18 +196,23 @@ internal fun RadiantShareSheet(
         val shot = shotBitmap
         val ts = displayAt
         val quoteNow = quote
+        activeRenders.incrementAndGet()
         scope.launch {
-            val ok = runCatching {
-                withContext(Dispatchers.IO) {
-                    val generated = prepareShareBitmap(styleNow, hideNow, shot, ts, quoteNow) ?: return@withContext false
-                    try {
-                        RadiantShareSupport.saveToGallery(context, generated, species.name)
-                    } finally {
-                        runCatching { generated.recycle() }
+            val ok = try {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val generated = prepareShareBitmap(styleNow, hideNow, shot, ts, quoteNow) ?: return@withContext false
+                        try {
+                            RadiantShareSupport.saveToGallery(context, generated, species.name)
+                        } finally {
+                            runCatching { generated.recycle() }
+                        }
                     }
-                }
-            }.getOrDefault(false)
-            saving = false
+                }.getOrDefault(false)
+            } finally {
+                saving = false
+                releaseRender()
+            }
             Toast.makeText(
                 context,
                 if (ok) "已保存到相册 Pictures/种星日记" else "保存失败，请重试",

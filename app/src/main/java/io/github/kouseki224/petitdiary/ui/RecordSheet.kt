@@ -142,11 +142,14 @@ fun RecordSheet(
     var shotCapturedAt by remember(existing?.id) { mutableStateOf(0L) }
     var syncRecordCapturedAt by remember(existing?.id) { mutableStateOf(false) }
     var shotError by remember { mutableStateOf<String?>(null) }
+    val shotHandedOff = remember { booleanArrayOf(false) }
     val latestPicked = rememberUpdatedState(pickedShot)
     val latestThumb = rememberUpdatedState(existingThumb)
     DisposableEffect(Unit) {
         onDispose {
-            latestPicked.value?.let { if (!it.isRecycled) runCatching { it.recycle() } }
+            if (!shotHandedOff[0]) {
+                latestPicked.value?.let { if (!it.isRecycled) runCatching { it.recycle() } }
+            }
             latestThumb.value?.let { if (!it.isRecycled) runCatching { it.recycle() } }
         }
     }
@@ -829,7 +832,9 @@ fun RecordSheet(
                             pressedScale = 0.97f,
                         ) {
                             val shotToSave = if (isRadiant) pickedShot else null
-                            if (shotToSave == null) {
+                            if (shotToSave != null) {
+                                shotHandedOff[0] = true
+                            } else {
                                 pickedShot?.let { if (!it.isRecycled) runCatching { it.recycle() } }
                             }
                             pickedShot = null
@@ -1060,28 +1065,24 @@ internal suspend fun saveManualRecordWithExtra(
     now: Long = System.currentTimeMillis(),
 ): String {
     val shotBmp = extra.shotBitmap
-    val useShot = isRadiant && shotBmp != null
-    val capturedAt = if (useShot) (extra.shotCapturedAt ?: now) else now
-    val eventId = harvest.addManualEvent(
-        species = species,
-        nameSnapshot = name,
-        category = category,
-        quantity = quantity,
-        quality = quality,
-        capturedAt = capturedAt,
-        isRadiant = isRadiant,
-        note = extra.note,
-    )
-    if (shotBmp == null) return eventId
-    if (!useShot) {
-        runCatching { if (!shotBmp.isRecycled) shotBmp.recycle() }
-        return eventId
-    }
-    val savedOk = withContext(Dispatchers.IO) {
-        val accountHash = ServiceLocator.accounts.activeAccount
-        val shotAt = extra.shotCapturedAt ?: now
-        val saved = try {
-            RadiantSupport.saveScreenshotShot(
+    try {
+        val useShot = isRadiant && shotBmp != null
+        val capturedAt = if (useShot) (extra.shotCapturedAt ?: now) else now
+        val eventId = harvest.addManualEvent(
+            species = species,
+            nameSnapshot = name,
+            category = category,
+            quantity = quantity,
+            quality = quality,
+            capturedAt = capturedAt,
+            isRadiant = isRadiant,
+            note = extra.note,
+        )
+        if (shotBmp == null || !useShot) return eventId
+        val savedOk = withContext(Dispatchers.IO) {
+            val accountHash = ServiceLocator.accounts.activeAccount
+            val shotAt = extra.shotCapturedAt ?: now
+            val saved = RadiantSupport.saveScreenshotShot(
                 context = context,
                 bitmap = shotBmp,
                 name = name,
@@ -1090,34 +1091,34 @@ internal suspend fun saveManualRecordWithExtra(
                 accountHash = accountHash,
                 fileStampAt = System.currentTimeMillis(),
             )
-        } finally {
-            runCatching { if (!shotBmp.isRecycled) shotBmp.recycle() }
-        }
-        if (saved != null) {
-            RadiantSupport.updateShot(context, saved.copy(eventId = eventId))
-            val event = harvest.eventById(eventId)
-            if (event != null) {
-                val obj = runCatching { JSONObject(event.evidenceJson ?: "{}") }.getOrNull() ?: JSONObject()
-                obj.put("source", "manual-entry-ocr")
-                obj.put("radiant", true)
-                obj.put("radiantShotUri", saved.uri)
-                obj.put("radiantShotFileName", saved.fileName)
-                obj.put("radiantShotAt", saved.capturedAt)
-                obj.put("radiantShotSource", "manual-add-ocr")
-                extra.shotAnalysis?.let { a ->
-                    obj.put("radiantCue", a.radiant)
-                    obj.put("radiantConfirmed", true)
-                    obj.put("radiantRecognizedName", a.recognizedName ?: "")
-                    obj.put("quote", RadiantQuote.resolve(name, a.rawLines, a.recognizedName))
-                    if (a.rawLines.isNotEmpty()) obj.put("texts", JSONArray(a.rawLines))
+            if (saved != null) {
+                RadiantSupport.updateShot(context, saved.copy(eventId = eventId))
+                val event = harvest.eventById(eventId)
+                if (event != null) {
+                    val obj = runCatching { JSONObject(event.evidenceJson ?: "{}") }.getOrNull() ?: JSONObject()
+                    obj.put("source", "manual-entry-ocr")
+                    obj.put("radiant", true)
+                    obj.put("radiantShotUri", saved.uri)
+                    obj.put("radiantShotFileName", saved.fileName)
+                    obj.put("radiantShotAt", saved.capturedAt)
+                    obj.put("radiantShotSource", "manual-add-ocr")
+                    extra.shotAnalysis?.let { a ->
+                        obj.put("radiantCue", a.radiant)
+                        obj.put("radiantConfirmed", true)
+                        obj.put("radiantRecognizedName", a.recognizedName ?: "")
+                        obj.put("quote", RadiantQuote.resolve(name, a.rawLines, a.recognizedName))
+                        if (a.rawLines.isNotEmpty()) obj.put("texts", JSONArray(a.rawLines))
+                    }
+                    harvest.updateEvent(event.copy(evidenceJson = obj.toString()), origin = "manual-add-ocr")
                 }
-                harvest.updateEvent(event.copy(evidenceJson = obj.toString()), origin = "manual-add-ocr")
             }
+            saved != null
         }
-        saved != null
+        if (!savedOk) {
+            Toast.makeText(context.applicationContext, "记录已保存，但留影写入相册失败", Toast.LENGTH_SHORT).show()
+        }
+        return eventId
+    } finally {
+        if (shotBmp != null && !shotBmp.isRecycled) runCatching { shotBmp.recycle() }
     }
-    if (!savedOk) {
-        Toast.makeText(context.applicationContext, "记录已保存，但留影写入相册失败", Toast.LENGTH_SHORT).show()
-    }
-    return eventId
 }

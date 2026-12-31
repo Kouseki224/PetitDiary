@@ -111,11 +111,12 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                 val prev = editing!!
                 editing = null
                 scope.launch {
-                    val hadShot = extra.shotBitmap != null
-                    runCatching {
-                        val savedShot = extra.shotBitmap?.let { bmp ->
-                            withContext(Dispatchers.IO) {
-                                try {
+                    val shotBmp = extra.shotBitmap
+                    try {
+                        val hadShot = shotBmp != null
+                        runCatching {
+                            val savedShot = shotBmp?.let { bmp ->
+                                withContext(Dispatchers.IO) {
                                     val spId = species?.id ?: prev.speciesId.takeIf { name == prev.nameSnapshot }
                                     RadiantSupport.saveScreenshotShot(
                                         context = context,
@@ -126,71 +127,71 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                                         accountHash = prev.accountHash,
                                         fileStampAt = System.currentTimeMillis(),
                                     )
-                                } finally {
-                                    runCatching { if (!bmp.isRecycled) bmp.recycle() }
                                 }
                             }
-                        }
-                        if (savedShot != null) {
-                            val oldUri = eventLinkedShotUri(prev)
-                            if (oldUri != null && oldUri != savedShot.uri) {
-                                RadiantSupport.clearEventIdByUri(context, oldUri)
-                            }
-                            RadiantSupport.detachShotsFromEvent(context, prev.id, exceptUri = savedShot.uri)
-                            RadiantSupport.updateShot(context, savedShot.copy(eventId = prev.id))
-                        } else if (extra.clearShotLink) {
-                            RadiantSupport.detachShotsFromEvent(context, prev.id)
-                        }
-                        var newEvidence = prev.evidenceJson
-                        if (savedShot != null || extra.clearShotLink) {
-                            val obj = runCatching { JSONObject(prev.evidenceJson ?: "{}") }.getOrNull() ?: JSONObject()
                             if (savedShot != null) {
-                                obj.put("radiantShotUri", savedShot.uri)
-                                obj.put("radiantShotFileName", savedShot.fileName)
-                                obj.put("radiantShotAt", savedShot.capturedAt)
-                                obj.put("radiantShotSource", "history-edit-ocr")
-                                extra.shotAnalysis?.let { analysis ->
-                                    obj.put("radiantCue", analysis.radiant)
-                                    obj.put("radiantRecognizedName", analysis.recognizedName ?: "")
-                                    if (analysis.rawLines.isNotEmpty()) {
-                                        obj.put("texts", JSONArray(analysis.rawLines))
-                                    }
+                                val oldUri = eventLinkedShotUri(prev)
+                                if (oldUri != null && oldUri != savedShot.uri) {
+                                    RadiantSupport.clearEventIdByUri(context, oldUri)
                                 }
-                            } else {
-                                obj.remove("radiantShotUri")
-                                obj.remove("radiantShotFileName")
-                                obj.remove("radiantShotAt")
-                                obj.remove("radiantShotSource")
+                                RadiantSupport.detachShotsFromEvent(context, prev.id, exceptUri = savedShot.uri)
+                                RadiantSupport.updateShot(context, savedShot.copy(eventId = prev.id))
+                            } else if (extra.clearShotLink) {
+                                RadiantSupport.detachShotsFromEvent(context, prev.id)
                             }
-                            newEvidence = obj.takeIf { it.length() > 0 }?.toString()
+                            var newEvidence = prev.evidenceJson
+                            if (savedShot != null || extra.clearShotLink) {
+                                val obj = runCatching { JSONObject(prev.evidenceJson ?: "{}") }.getOrNull() ?: JSONObject()
+                                if (savedShot != null) {
+                                    obj.put("radiantShotUri", savedShot.uri)
+                                    obj.put("radiantShotFileName", savedShot.fileName)
+                                    obj.put("radiantShotAt", savedShot.capturedAt)
+                                    obj.put("radiantShotSource", "history-edit-ocr")
+                                    extra.shotAnalysis?.let { analysis ->
+                                        obj.put("radiantCue", analysis.radiant)
+                                        obj.put("radiantRecognizedName", analysis.recognizedName ?: "")
+                                        if (analysis.rawLines.isNotEmpty()) {
+                                            obj.put("texts", JSONArray(analysis.rawLines))
+                                        }
+                                    }
+                                } else {
+                                    obj.remove("radiantShotUri")
+                                    obj.remove("radiantShotFileName")
+                                    obj.remove("radiantShotAt")
+                                    obj.remove("radiantShotSource")
+                                }
+                                newEvidence = obj.takeIf { it.length() > 0 }?.toString()
+                            }
+                            val updated = prev.copy(
+                                speciesId = species?.id ?: prev.speciesId.takeIf { name == prev.nameSnapshot },
+                                nameSnapshot = name,
+                                category = category,
+                                quality = species?.quality ?: quality,
+                                quantity = quantity,
+                                capturedAt = if (extra.syncRecordCapturedAt && extra.shotCapturedAt != null) {
+                                    extra.shotCapturedAt
+                                } else prev.capturedAt,
+                                isRadiant = isRadiant,
+                                note = extra.note,
+                                evidenceJson = newEvidence,
+                            )
+                            harvest.updateEvent(updated, origin = "edit")
+                            val retainedShotUri = if (savedShot == null && !extra.clearShotLink) eventLinkedShotUri(prev) else null
+                            if (retainedShotUri != null &&
+                                (updated.speciesId != prev.speciesId || updated.nameSnapshot != prev.nameSnapshot)
+                            ) {
+                                RadiantSupport.rebindShotSpecies(context, retainedShotUri, updated.speciesId, updated.nameSnapshot)
+                            }
+                            savedShot
+                        }.onSuccess { savedShot ->
+                            if (hadShot && savedShot == null) {
+                                snackbar.showSnackbar("记录已保存，但留影写入相册失败")
+                            }
+                        }.onFailure { e ->
+                            snackbar.showSnackbar("保存失败：${e.message ?: "请重试"}")
                         }
-                        val updated = prev.copy(
-                            speciesId = species?.id ?: prev.speciesId.takeIf { name == prev.nameSnapshot },
-                            nameSnapshot = name,
-                            category = category,
-                            quality = species?.quality ?: quality,
-                            quantity = quantity,
-                            capturedAt = if (extra.syncRecordCapturedAt && extra.shotCapturedAt != null) {
-                                extra.shotCapturedAt
-                            } else prev.capturedAt,
-                            isRadiant = isRadiant,
-                            note = extra.note,
-                            evidenceJson = newEvidence,
-                        )
-                        harvest.updateEvent(updated, origin = "edit")
-                        val retainedShotUri = if (savedShot == null && !extra.clearShotLink) eventLinkedShotUri(prev) else null
-                        if (retainedShotUri != null &&
-                            (updated.speciesId != prev.speciesId || updated.nameSnapshot != prev.nameSnapshot)
-                        ) {
-                            RadiantSupport.rebindShotSpecies(context, retainedShotUri, updated.speciesId, updated.nameSnapshot)
-                        }
-                        savedShot
-                    }.onSuccess { savedShot ->
-                        if (hadShot && savedShot == null) {
-                            snackbar.showSnackbar("记录已保存，但留影写入相册失败")
-                        }
-                    }.onFailure { e ->
-                        snackbar.showSnackbar("保存失败：${e.message ?: "请重试"}")
+                    } finally {
+                        if (shotBmp != null && !shotBmp.isRecycled) runCatching { shotBmp.recycle() }
                     }
                 }
             },
