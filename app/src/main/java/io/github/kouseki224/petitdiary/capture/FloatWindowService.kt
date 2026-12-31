@@ -1004,7 +1004,8 @@ class FloatWindowService : Service() {
                     lastFetchAt = now
                     refreshSnapshotNow()
                 }
-                delay(1_000L)
+                val nextDelay = (intervalMs - (System.currentTimeMillis() - lastFetchAt)).coerceAtLeast(100L)
+                delay(nextDelay)
             }
         }
     }

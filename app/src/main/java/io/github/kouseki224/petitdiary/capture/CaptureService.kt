@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
@@ -38,6 +39,9 @@ import io.github.kouseki224.petitdiary.R
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.util.AppNotificationIcons
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -386,7 +390,7 @@ class CaptureService : Service() {
                 (getSystemService(POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
             }.getOrDefault(true)
             val inGame = screenOn && if (ServiceLocator.settings.autoPause) {
-                val game = io.github.kouseki224.petitdiary.util.GameLauncher.gamePackage(this@CaptureService)
+                val game = cachedGamePackage()
                 val (top, gameResumed) = runCatching { pollForeground() }.getOrDefault(null to false)
                 // 游戏 Activity 仍处于 resumed 时即使上面叠了系统浮层/小窗也继续识别；
                 // 本应用以小窗悬浮且系统已暂停游戏时由 appInMultiWindow 兜底
@@ -444,6 +448,21 @@ class CaptureService : Service() {
     @Volatile private var lastForegroundPackage: String? = null
     private val activeActivities = LinkedHashMap<String, Long>()
     private var lastEventTimestamp = 0L
+    private var lastUsageStatsFallbackAt = 0L
+    @Volatile private var cachedGamePackageKey: String? = null
+    @Volatile private var cachedGamePackageValue: String = io.github.kouseki224.petitdiary.util.GameLauncher.GAME_PACKAGE
+    @Volatile private var cachedGamePackageAt = 0L
+
+    private fun cachedGamePackage(): String {
+        val custom = ServiceLocator.settings.gamePackage.trim()
+        val now = SystemClock.uptimeMillis()
+        if (custom != cachedGamePackageKey || now - cachedGamePackageAt >= 60_000L) {
+            cachedGamePackageValue = io.github.kouseki224.petitdiary.util.GameLauncher.gamePackage(this)
+            cachedGamePackageKey = custom
+            cachedGamePackageAt = now
+        }
+        return cachedGamePackageValue
+    }
 
     private fun isIgnoredForegroundPackage(pkg: String): Boolean =
         pkg == "com.android.systemui" ||
@@ -456,7 +475,7 @@ class CaptureService : Service() {
     private fun pollForeground(): Pair<String?, Boolean> {
         val um = getSystemService(USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager ?: return null to false
         val now = System.currentTimeMillis()
-        val game = io.github.kouseki224.petitdiary.util.GameLauncher.gamePackage(this)
+        val game = cachedGamePackage()
         val from = if (lastEventTimestamp > 0L) lastEventTimestamp else now - 10 * 60_000L
         val events = runCatching { um.queryEvents(from, now) }.getOrNull()
         if (events != null) {
@@ -496,15 +515,19 @@ class CaptureService : Service() {
         activeActivities.entries.removeAll { it.value < expireBefore }
         var gameResumed = activeActivities.keys.any { it == game || it.startsWith("$game/") }
         var top = activeActivities.maxByOrNull { it.value }?.key?.substringBefore('/')
-        if (top == null) {
+        val shouldFallback = top == null && (now - lastUsageStatsFallbackAt >= 15_000L || lastForegroundPackage == game)
+        if (shouldFallback) {
             val stats = runCatching {
                 um.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, now - 24 * 3600_000L, now)
             }.getOrNull()
-            top = stats?.filter { it.lastTimeUsed > 0 && !isIgnoredForegroundPackage(it.packageName ?: "") }
-                ?.maxByOrNull { it.lastTimeUsed }?.packageName
-            if (top == game && !gameResumed) {
-                activeActivities["$game/"] = now
-                gameResumed = true
+            if (stats != null) {
+                lastUsageStatsFallbackAt = now
+                top = stats.filter { it.lastTimeUsed > 0 && !isIgnoredForegroundPackage(it.packageName ?: "") }
+                    ?.maxByOrNull { it.lastTimeUsed }?.packageName
+                if (top == game && !gameResumed) {
+                    activeActivities["$game/"] = now
+                    gameResumed = true
+                }
             }
         }
         if (top == null) top = lastForegroundPackage
@@ -802,8 +825,55 @@ class CaptureService : Service() {
         return crop
     }
 
-    // 仅在需要保存焕彩特写时调用：从当前 MediaProjection Image 读取整屏 RGBA（一次性全屏拷贝）
+    // 仅在需要保存焕彩特写时调用：从当前 MediaProjection Image 读取整屏 RGBA（一次性全屏拷贝）。
+    // ImageReader 必须由采集 Handler 线程独占访问；调用方在工作线程等待结果。
     fun captureFullFrame(): Bitmap? {
+        if (destroyed || ServiceLocator.controller.paused || ServiceLocator.controller.autoPaused) return null
+        val h = handler ?: return null
+        if (Looper.myLooper() == h.looper) return captureFullFrameOnHandler()
+        val lock = ReentrantLock()
+        val done = lock.newCondition()
+        var completed = false
+        var abandoned = false
+        var result: Bitmap? = null
+        val posted = h.post {
+            val bmp = if (lock.withLock { !abandoned }) {
+                runCatching { captureFullFrameOnHandler() }.getOrNull()
+            } else {
+                null
+            }
+            lock.withLock {
+                completed = true
+                if (abandoned) {
+                    if (bmp != null && !bmp.isRecycled) runCatching { bmp.recycle() }
+                } else {
+                    result = bmp
+                }
+                done.signalAll()
+            }
+        }
+        if (!posted) return null
+        lock.withLock {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800L)
+            while (!completed) {
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0L) {
+                    abandoned = true
+                    return null
+                }
+                try {
+                    done.awaitNanos(remaining)
+                } catch (e: InterruptedException) {
+                    abandoned = true
+                    Thread.currentThread().interrupt()
+                    return null
+                }
+            }
+            return result
+        }
+    }
+
+    private fun captureFullFrameOnHandler(): Bitmap? {
         if (destroyed || ServiceLocator.controller.paused || ServiceLocator.controller.autoPaused) return null
         val reader = imageReader ?: return null
         val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return null
