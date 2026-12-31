@@ -34,6 +34,7 @@ object FriendToastFilter {
         if (ToastText.hasGainMarkers(trimmed)) return true
         if (ATTR_LABELS.any { trimmed.contains(it) }) return true
         if (Regex("\\d+(?:\\.\\d+)?\\s*(?:cm|CM|厘米|kg|KG|克|g|G|米|m|星)").containsMatchIn(trimmed)) return true
+        if (Regex("\\d{1,2}[:：]\\d{2}").containsMatchIn(trimmed)) return true
         if (ToastNoise.isUiText(trimmed)) return true
         return false
     }
@@ -64,7 +65,11 @@ object FriendToastFilter {
         if (variants.any { it in skip }) return true
         if (isCatalogSpecies) return false
         val compact = text.trim()
-        if (compact.length > 24 || compact.any { it in "。！？，：；" }) return false
+        if (compact.length > 24) return false
+        if (compact.any { it in "。！？，：；" }) {
+            // 短昵称副行允许冒号/标点（如「小明：星野」），完整句或带捕获动词的文本不做包含匹配
+            if (compact.length > 16 || ToastText.hasGainMarkers(compact)) return false
+        }
         return variants.any { norm -> skip.any { norm.contains(it) } }
     }
 
@@ -128,9 +133,11 @@ object FriendToastFilter {
         fun markSublineSlot(index: Int, reason: String) {
             if (index in drop) return
             val sub = rows[index]
-            val mainIndex = if (looksLikeNicknameSubline(sub.text, flagAt(index)) || hasFriendMarker(sub.text)) {
-                pairMainAbove(index)
-            } else null
+            // 跳过名单命中时，即使昵称过长或带标点，只要不是图鉴物种/属性副行，同样连同上方主行整槽剔除
+            val looksLikeSubline = looksLikeNicknameSubline(sub.text, flagAt(index)) ||
+                hasFriendMarker(sub.text) ||
+                (!flagAt(index) && !isBenignSubline(sub.text, isCatalogSpecies = false))
+            val mainIndex = if (looksLikeSubline) pairMainAbove(index) else null
             drop.add(index)
             if (mainIndex != null) drop.add(mainIndex)
             val mainText = mainIndex?.let { ToastText.clean(rows[it].text).ifEmpty { rows[it].text } } ?: ""

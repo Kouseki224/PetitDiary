@@ -243,6 +243,35 @@ class AuxAssistTest {
     }
 
     @Test
+    fun friendMarkerKeepsOriginalVocabularyAndSkipPairsLongNickname() {
+        assertTrue(FriendToastFilter.hasFriendMarker("好友小明钓获"))
+        assertFalse(FriendToastFilter.hasFriendMarker("朋友钓到了虹鳟"))
+        assertTrue(FriendToastFilter.isBenignSubline("07:15", isCatalogSpecies = false))
+        val rows = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
+            FriendToastFilter.RowGeo("一二三四五六七八九十一二三四五六七八", 18f, 82f, 260f, 129f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(rows, listOf(true, false), listOf("一二三四"))
+        assertEquals(setOf(0, 1), res.drop)
+        val punctuated = listOf(
+            FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
+            FriendToastFilter.RowGeo("小明：星野", 18f, 82f, 170f, 129f),
+        )
+        val res2 = FriendToastFilter.findFriendSlotDrops(punctuated, listOf(true, false), listOf("小明"))
+        assertEquals(setOf(0, 1), res2.drop)
+    }
+
+    @Test
+    fun friendPotentialLineKeepsOwnAttributeSublineAndTime() {
+        val own = listOf(
+            FriendToastFilter.RowGeo("虹鳟", 22f, 80f, 170f, 300f),
+            FriendToastFilter.RowGeo("07:15", 14f, 80f, 170f, 322f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
+        assertTrue(res.drop.isEmpty())
+    }
+
+    @Test
     fun selfNicknameAllowsCommonWordsInsideName() {
         assertEquals("钓鱼脑", SelfNicknameReader.parse(listOf("钓鱼脑" to 0.98f)))
         assertEquals("豆腐脑", SelfNicknameReader.parse(listOf("豆腐脑" to 0.98f)))

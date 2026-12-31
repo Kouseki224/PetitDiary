@@ -793,7 +793,7 @@ class RecognitionController(
                 }
             }
             // OCR 无有效行/全部被过滤，但吐司视觉已出现：多帧尝试图标模型兜底
-            if (!baseMatches.any { it.toastLike } && !hudMenuOverlay &&
+            if (friendHits.isEmpty() && !baseMatches.any { it.toastLike } && !hudMenuOverlay &&
                 (appeared || isRetry || prev == null || burstActive) &&
                 (visual.likelyToast || burstActive)
             ) {
