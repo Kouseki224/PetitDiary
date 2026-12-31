@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * 线性风格图标（路径按界面规范绘制，1.8 描边圆角）。
+ * 线性风格图标（1.8 描边圆角）。
  * 自绘替代 material-icons-extended，避免整库 dex 进入 APK。
  */
 object AppIcons {

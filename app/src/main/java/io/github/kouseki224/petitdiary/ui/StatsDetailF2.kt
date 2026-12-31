@@ -1258,7 +1258,7 @@ private fun F2InlineDayCard(
 private val F2SunStarLight = Color(0xFFB87316)
 private val F2SunStarDark = Color(0xFFFFD166)
 
-// 焕彩芯片的描边跑马灯改用品质色渐变
+// 品质色渐变描边：颜色在跑马灯上循环流动
 private fun radiantMarqueeColors(quality: String): List<Color> = when (quality) {
     Quality.GOLD -> listOf(Color(0xFFF7D77C), Color(0xFFE8A317), Color(0xFFFFF0B8), Color(0xFFC58A16))
     Quality.PURPLE -> listOf(Color(0xFFD9CCFF), Color(0xFF8B6FE8), Color(0xFFEDE4FF), Color(0xFF765DC6))

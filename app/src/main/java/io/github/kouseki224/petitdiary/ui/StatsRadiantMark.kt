@@ -183,7 +183,7 @@ internal fun StatsRadiantMark(modifier: Modifier = Modifier) {
     }
 }
 
-// 当日物种焕彩芯片：柔彩底 + 呼吸光晕 + 斜向扫光 + 星砂，
+// 当日物种焕彩芯片：柔彩渐变底 + 呼吸光晕 + 斜向扫光 + 星砂，
 // 融合当前品质色跑马灯描边与星芒；所有动效共用同一相位，首尾无缝。
 @Composable
 internal fun StatsRadiantChipOverlay(

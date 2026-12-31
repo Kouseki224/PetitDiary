@@ -38,15 +38,14 @@
 > `https://github.com/Kouseki224/PetitDiary/releases/latest/download/latest.json` 稳定访问。
 > 如需预发布测试，请先不要推送正式 `v*` tag，直接使用 Actions 的 Debug Artifact 或本地 Release 构建。
 
-## 非公开仓库阶段
+## 测试与预发布
 
-可以先保持仓库私有，等测试稳定后再公开。需要注意：
+正式发布前可先用 `Android CI` 的 Debug Artifact 或本地 Release 构建验证，确认稳定后再推送 `v<versionName>` tag 产出正式 Release。
 
-- GitHub Actions 在非公开仓库可用（受账户套餐分钟数限制；公开仓库后免费）；
-- Secrets 可正常用于构建和创建 Release；
-- **非公开仓库的 Release 资产需要登录 GitHub 才能访问**，应用内未登录的 `Check for updates` 无法下载私有 Release 资产；在仓库公开前，远程更新下载不会对测试设备生效；
-- 仓库公开后，已有 Releases 与资产会变为公开，应用内更新检查即可正常工作；公开前请确认 Release 中不包含不应公开的内容；
-- 预发布测试新版本建议：`Android CI` 下载 Debug Artifact 手工安装，或本地构建 Release 后用 `adb install -r` 覆盖测试（需同一签名）。
+- Release 资产需要匿名可访问，应用内「检查更新」才能正常下载；
+- 发布前请在真机确认首页、识别、统计、背包、首次引导与更新安装流程；
+- 测试新版本建议：从 Actions 下载 Debug Artifact 手工安装，或本地构建 Release 后用 `adb install -r` 覆盖（需同一签名）；
+- 公开仓库前请确认 Release 与仓库历史中不包含签名密钥、个人数据或不应公开的材料。
 
 ### 本地模拟更新检查
 
@@ -57,6 +56,15 @@ Debug 构建允许 `http://` 更新地址，可在本地起一个 HTTP 服务模
 ```
 
 需要 APK 的 `versionCode` 高于当前安装版本，且 APK 包名、大小、SHA-256 与 `latest.json` 一致。正式 Release 构建只允许 HTTPS。
+
+## 测试工作区
+
+- 本仓库是唯一发布源；请避免在其他目录二次开发后手工复制文件，以免产生分叉或误提交本地文件。
+- 如需独立测试工作区，推荐从本仓库克隆或用 worktree：
+  ```bash
+  git worktree add ../PetitDiary-test main
+  ```
+- 测试环境与正式仓库共用同一套版本号、校验和签名配置；签名密钥只放在仓库外安全位置，不要把本地资料、个人数据或密钥带入仓库。
 
 ## 维护检查清单
 

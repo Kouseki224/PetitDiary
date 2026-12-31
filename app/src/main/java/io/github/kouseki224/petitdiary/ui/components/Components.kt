@@ -76,7 +76,7 @@ import io.github.kouseki224.petitdiary.ui.theme.buttonShape
 
 private val CardShadow = Color(0x1A605228)
 
-/** 圆角 20 卡片（白底 + 轻阴影） */
+/** 圆角卡片容器（白底 + 轻阴影） */
 @Composable
 fun DiaryCard(
     modifier: Modifier = Modifier,

@@ -189,7 +189,7 @@ class RecognitionController(
     // 新 Toast 出现时短时升频 + 允许多帧重试（对昆虫等无专属动作模型类别尤其关键）
     private var toastBurstUntil = 0L
     private var toastBurstFrames = 0
-    // 自动模式：根据本会话最近确认的收获类别自适应收窄图标/待确认范围，手动模式优先
+    // 自动模式：根据本会话最近确认的收获类别，自适应收窄图标与待确认范围；手动模式优先
     private var inferredCategory: String? = null
     private var inferredCategoryAt = 0L
 
