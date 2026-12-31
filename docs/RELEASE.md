@@ -7,7 +7,7 @@
    ```bash
    ./gradlew verifyAll :app:regressionTest :app:assembleDebug
    ```
-2. 提交信息保持简短明确（例如 `fix: ...` / `feat: ...`）。
+2. 提交信息保持简短明确，使用 `type(scope): 中文简述`（例如 `fix(onboarding): ...` / `feat(settings): ...`）。
 3. 推送到 `main` 或开 PR 后，GitHub Actions 的 `Android CI` 自动执行校验、测试、OCR 样张、Debug 构建，并上传 Debug APK Artifact（保留 14 天）。
 4. Debug APK 可在 Actions 运行页的 Artifacts 下载或通过 `adb install -r` 安装到测试机；不需要签名 Secrets。
 
@@ -15,7 +15,7 @@
 
 版本号在 `app/build.gradle.kts`：
 
-- `versionCode` 必须严格递增（当前 `146`）；
+- `versionCode` 必须严格递增（当前 `147`）；
 - `versionName` 使用语义版本（如 `1.1.0`、`1.1.1`、`1.2.0`）。
 
 发版步骤：

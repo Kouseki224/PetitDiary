@@ -34,8 +34,8 @@ fun buildProperty(name: String, env: String): String =
     (providers.gradleProperty(name).orNull ?: System.getenv(env) ?: "").trim()
 
 val versionNameOverride = buildProperty("build.versionName", "BUILD_VERSION_NAME").removePrefix("v")
-val appVersionName = versionNameOverride.ifBlank { "1.1.0" }
-val appVersionCode = buildProperty("build.versionCode", "BUILD_VERSION_CODE").toIntOrNull() ?: 146
+val appVersionName = versionNameOverride.ifBlank { "1.1.1" }
+val appVersionCode = buildProperty("build.versionCode", "BUILD_VERSION_CODE").toIntOrNull() ?: 147
 val abiSpec = buildProperty("build.abi", "BUILD_ABI").lowercase().ifBlank { "arm64-v8a" }
 val abiList = when (abiSpec) {
     "universal", "all" -> listOf("arm64-v8a", "x86_64")
