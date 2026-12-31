@@ -54,6 +54,8 @@ class BiteAudioDetector(private val sampleRate: Int = 48000) {
     private var totalSamples = 0L
     private var nextHopEnd = winSamples.toLong()
     private val baseline = ArrayDeque<Double>(BASELINE_FRAMES)
+    private val baselineScratch = DoubleArray(BASELINE_FRAMES)
+    private val deviationScratch = DoubleArray(BASELINE_FRAMES)
     private data class Pending(val centreSample: Long, val readySample: Long)
     private val pending = ArrayDeque<Pending>()
     private var lastKnockStreamS = -1e9
@@ -146,10 +148,15 @@ class BiteAudioDetector(private val sampleRate: Int = 48000) {
         val energy = sqrt(bandPower)
         var triggered = false
         if (baseline.size >= BASELINE_MIN_FRAMES && highFraction >= HIGH_FRACTION_MIN) {
-            val sorted = baseline.sorted()
-            val med = median(sorted)
-            val dev = sorted.map { abs(it - med) }.sorted()
-            val mad = median(dev)
+            var n = 0
+            for (v in baseline) {
+                if (n < baselineScratch.size) baselineScratch[n++] = v
+            }
+            java.util.Arrays.sort(baselineScratch, 0, n)
+            val med = median(baselineScratch, n)
+            for (i in 0 until n) deviationScratch[i] = abs(baselineScratch[i] - med)
+            java.util.Arrays.sort(deviationScratch, 0, n)
+            val mad = median(deviationScratch, n)
             val sigma = 1.4826 * mad
             triggered = if (sigma > 1e-12) {
                 (energy - med) / sigma >= Z_MIN
@@ -171,9 +178,8 @@ class BiteAudioDetector(private val sampleRate: Int = 48000) {
         return false
     }
 
-    private fun median(sorted: List<Double>): Double {
-        if (sorted.isEmpty()) return 0.0
-        val n = sorted.size
+    private fun median(sorted: DoubleArray, n: Int): Double {
+        if (n <= 0) return 0.0
         return if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) * 0.5
     }
 

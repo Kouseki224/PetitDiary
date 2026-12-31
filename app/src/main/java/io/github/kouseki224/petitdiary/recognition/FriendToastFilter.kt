@@ -14,13 +14,16 @@ object FriendToastFilter {
         "新纪录", "新记录", "新发现", "已收录", "图鉴",
         "体长", "尺寸", "重量", "长度", "特大", "超大", "大号", "巨型", "迷你",
     )
+    private val PLUS_NUM = Regex("[+＋]\\s*\\d")
+    private val QTY_ONLY = Regex("^(?:[×xX*＋+]\\s*\\d+|\\+\\d+)$")
+    private val ATTR_UNIT = Regex("\\d+(?:\\.\\d+)?\\s*(?:cm|CM|厘米|kg|KG|克|g|G|米|m|星)")
+    private val CLOCK_TIME = Regex("\\d{1,2}[:：]\\d{2}")
 
     fun hasFriendMarker(text: String): Boolean = FRIEND_MARKERS.any { text.contains(it) }
 
     fun hasSelfCatchVerb(text: String): Boolean {
         if (SELF_VERBS.any { text.contains(it) }) return true
-        val plus = Regex("[+＋]\\s*\\d")
-        return plus.containsMatchIn(text)
+        return PLUS_NUM.containsMatchIn(text)
     }
 
     // 属性/数量/焕彩/新图鉴副行不是好友昵称；物种名副行（堆叠换行）也保留
@@ -28,13 +31,13 @@ object FriendToastFilter {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return true
         if (isCatalogSpecies) return true
-        if (Regex("^(?:[×xX*＋+]\\s*\\d+|\\+\\d+)$").matches(trimmed)) return true
+        if (QTY_ONLY.matches(trimmed)) return true
         if (ToastText.isRadiant(trimmed)) return true
         if (ToastText.isNewCatch(trimmed)) return true
         if (ToastText.hasGainMarkers(trimmed)) return true
         if (ATTR_LABELS.any { trimmed.contains(it) }) return true
-        if (Regex("\\d+(?:\\.\\d+)?\\s*(?:cm|CM|厘米|kg|KG|克|g|G|米|m|星)").containsMatchIn(trimmed)) return true
-        if (Regex("\\d{1,2}[:：]\\d{2}").containsMatchIn(trimmed)) return true
+        if (ATTR_UNIT.containsMatchIn(trimmed)) return true
+        if (CLOCK_TIME.containsMatchIn(trimmed)) return true
         if (ToastNoise.isUiText(trimmed)) return true
         return false
     }
