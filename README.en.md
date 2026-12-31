@@ -9,7 +9,7 @@
 A local-first harvest diary and collection companion for *Petit Planet* (星布谷地)
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%2010%2B%20%C2%B7%20arm64--v8a-informational.svg)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Android%2010%2B%20%C2%B7%20PC%20planned-informational.svg)](#requirements)
 
 </div>
 
@@ -17,21 +17,29 @@ A local-first harvest diary and collection companion for *Petit Planet* (星布�
 
 ## About
 
-**PetitDiary** is an unofficial Android companion app for *Petit Planet* players. With screen-capture permission, it recognizes harvest notifications, keeps a local catalog and diary, and builds stats, history, and radiant screenshots.
+**PetitDiary** is an unofficial, local-first companion app for *Petit Planet* players. The Android version ships first, and a desktop version is planned. With screen-capture permission, it recognizes harvest notifications, keeps a local catalog and diary, and builds stats, history, and radiant screenshots.
 
 > Unofficial fan-made project. Not affiliated with, authorized by, or endorsed by the game's developer or publisher. Game names, catalog data, icons, characters, and other game assets remain the property of their respective rights holders.
 
 ## Quick Facts
 
 - Package: `io.github.kouseki224.petitdiary`
-- Requirements: Android 10+ (API 29+), `arm64-v8a`
+- Current platform: Android 10+ (API 29+), `arm64-v8a`; desktop version planned (see [Desktop version](#desktop-version-still-cooking))
 - Local-first: recognition and storage run on-device by default
 - License: AGPL-3.0-only
 - Scope: screen recognition and local records only; no auto-clicking, no reading, injecting, or modifying game process memory or network packets
 
 ## Download
 
-Official builds are published on [GitHub Releases](https://github.com/Kouseki224/PetitDiary/releases), with an `arm64-v8a` (Android 10+) APK, SHA-256 and release notes. To build from source, see [docs/BUILD.md](docs/BUILD.md).
+Current Android builds are published on [GitHub Releases](https://github.com/Kouseki224/PetitDiary/releases), with an `arm64-v8a` (Android 10+) APK, SHA-256 and release notes. To build from source, see [docs/BUILD.md](docs/BUILD.md).
+
+## Desktop version: planned
+
+The Android app remains the priority. A Windows desktop version is planned, but development has not started yet — there is no timeline, download, or installer available.
+
+We plan to bring the same local recognition, catalog, stats, and radiant collection experience to desktop, tailored to capture from the PC game client. If you have ideas or use cases, let us know via [GitHub Issues](https://github.com/Kouseki224/PetitDiary/issues) or the QQ group `1134472532`.
+
+> The desktop version is only planned for now and is not scheduled or committed.
 
 ## Features
 

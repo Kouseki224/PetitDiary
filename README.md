@@ -9,7 +9,7 @@
 面向《星布谷地》（Petit Planet）的本地优先收获日记与图鉴伴侣
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%2010%2B%20%C2%B7%20arm64--v8a-informational.svg)](#基础信息)
+[![Platform](https://img.shields.io/badge/platform-Android%2010%2B%20%C2%B7%20PC%20planned-informational.svg)](#基础信息)
 
 </div>
 
@@ -17,7 +17,7 @@
 
 ## 项目简介
 
-**PetitDiary（种星日记）** 是一个面向《星布谷地》玩家的 Android 本地记录工具：在你主动授权录屏后，识别画面中的收获提示，自动整理收获记录、图鉴进度、统计与焕彩留影。
+**PetitDiary（种星日记）** 是一个面向《星布谷地》玩家的本地优先记录工具：目前优先完善 Android 版，电脑版处于规划阶段。在你主动授权录屏后，识别画面中的收获提示，自动整理收获记录、图鉴进度、统计与焕彩留影。
 
 > 本项目是非官方粉丝作品，与游戏开发/发行方无关。游戏名称、图鉴、图标、角色及相关素材的权利归原权利人所有。
 
@@ -25,14 +25,14 @@
 
 - **应用名称**：种星日记 / PetitDiary
 - **应用包名**：`io.github.kouseki224.petitdiary`
-- **系统要求**：Android 10+（API 29+），`arm64-v8a`
+- **当前平台**：Android 10+（API 29+），`arm64-v8a`；电脑版处于规划阶段，见 [电脑版计划](#电脑版计划)
 - **离线优先**：识别与数据存储默认全部在本机完成
 - **开源许可**：AGPL-3.0-only
 - **运行边界**：仅屏幕识别与本地记录，不自动点击，不读取、不注入、不修改任何游戏进程内存或网络封包
 
 ## 下载与安装
 
-正式版本通过 GitHub Releases 发布，仅提供 `arm64-v8a`（Android 10+）APK、SHA-256 与更新说明。
+当前 Android 版通过 GitHub Releases 发布，提供 `arm64-v8a`（Android 10+）APK、SHA-256 与更新说明。
 
 | 渠道 | 说明 |
 | --- | --- |
@@ -40,6 +40,14 @@
 | 源码构建 | 见 [docs/BUILD.md](docs/BUILD.md)，需要 JDK 17、Android SDK 37 与 Python 3（资产校验脚本） |
 
 > 仓库不包含签名密钥；自行构建的 APK 使用你自己的签名。Release APK 与 Debug APK 签名不同，不能直接覆盖安装，请按发布说明操作。
+
+## 电脑版计划
+
+目前优先完善 Android 版。Windows 电脑版已在规划中，但尚未开始开发，暂时没有发布时间表，也暂不提供下载或安装包。
+
+后续计划把同一套本地识别、图鉴、统计与焕彩留影带到桌面端，并适配电脑端游戏画面。如果你有想要的功能或使用场景，欢迎到 [GitHub Issues](https://github.com/Kouseki224/PetitDiary/issues) 或 QQ 群 `1134472532` 告诉我们。
+
+> 电脑版目前仅处于规划阶段，不代表已排期或承诺上线时间。
 
 ## 功能概览
 
