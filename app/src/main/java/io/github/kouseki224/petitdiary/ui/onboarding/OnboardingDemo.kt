@@ -351,7 +351,7 @@ private fun DemoHomeContent(remaining: Float, progress: Float, autoPauseOn: Bool
             .clip(heroShape())
             .background(statusGradient()),
     ) {
-        ThemeMotif(Modifier.matchParentSize(), phase = 0f)
+        ThemeMotif(Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(

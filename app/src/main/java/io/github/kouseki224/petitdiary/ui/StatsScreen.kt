@@ -125,7 +125,7 @@ fun StatsScreen(nav: AppNav) {
     var starWeights by remember { mutableStateOf(ServiceLocator.settings.starWeights) }
     var soupScope by remember { mutableStateOf(ServiceLocator.settings.soupScope) }
     var radiantSell by remember { mutableStateOf(ServiceLocator.settings.radiantSell) }
-    val activeAccount by ServiceLocator.accounts.activeAccountFlow.collectAsStateWithLifecycle()
+    val activeAccount by rememberVisibleFlow(ServiceLocator.accounts.activeAccountFlow, tabVisible, ServiceLocator.accounts.activeAccountFlow.value)
     LaunchedEffect(soupTier, starWeights, soupScope, radiantSell, activeAccount) {
         UiStateCache.ensureStatsConfig()
     }
@@ -173,7 +173,7 @@ fun StatsScreen(nav: AppNav) {
                 !detailed -> 1
                 else -> 2
             }
-            StatsRadiantShimmerHost {
+            StatsRadiantShimmerHost(enabled = b != null && b.species.any { it.radiantCount > 0 }) {
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
@@ -295,19 +295,25 @@ private fun SimpleOverview(
     dayKey: String = "",
     onSort: (String) -> Unit,
 ) {
-    val shown = filterCat(b.species, category)
-    val count = shown.sumOf { it.count }
-    val radiantCount = shown.sumOf { it.radiantCount }
-    val goldCount = shown.filter { effectiveQualityOf(it) == Quality.GOLD }.sumOf { it.count }
-    val purpleCount = shown.filter { effectiveQualityOf(it) == Quality.PURPLE }.sumOf { it.count }
-    val normalCount = shown.filter {
-        val q = effectiveQualityOf(it)
-        q != Quality.GOLD && q != Quality.PURPLE
-    }.sumOf { it.count }
-    val sessions = b.sessions.count { s ->
-        category == null || s.species.any { it.category == category }
+    val shown = remember(b.species, category) { filterCat(b.species, category) }
+    val count = remember(shown) { shown.sumOf { it.count } }
+    val radiantCount = remember(shown) { shown.sumOf { it.radiantCount } }
+    val goldCount = remember(shown) { shown.filter { effectiveQualityOf(it) == Quality.GOLD }.sumOf { it.count } }
+    val purpleCount = remember(shown) { shown.filter { effectiveQualityOf(it) == Quality.PURPLE }.sumOf { it.count } }
+    val normalCount = remember(shown) {
+        shown.filter {
+            val q = effectiveQualityOf(it)
+            q != Quality.GOLD && q != Quality.PURPLE
+        }.sumOf { it.count }
     }
-    val profit = stats.calcProfit(shown, b.totalDurationSecs)
+    val sessions = remember(b.sessions, category) {
+        b.sessions.count { s ->
+            category == null || s.species.any { it.category == category }
+        }
+    }
+    val profit = remember(shown, b.totalDurationSecs, stats) {
+        stats.calcProfit(shown, b.totalDurationSecs)
+    }
     val duration = b.totalDurationSecs
     val rate = if (duration >= 30) count / (duration / 3600.0) else 0.0
     val unit = unitOf(category)
@@ -364,8 +370,9 @@ private fun SimpleOverview(
         Text(listTitle, fontSize = 13.sp, fontWeight = FontWeight.W800, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         SimpleSortMenu(sort, onSort)
     }
+    val sortedShown = remember(shown, sort) { shown.sortedWith(simpleComparator(sort)) }
     if (shown.isEmpty()) EmptyBox("当前筛选下还没有已确认的收获") else CardBox {
-        shown.sortedWith(simpleComparator(sort)).forEach { SpeciesRow(it) }
+        sortedShown.forEach { SpeciesRow(it) }
     }
     Text(
         "切「详细」可查看日历联动、趋势、物种筛选、场次对比与累计统计。",

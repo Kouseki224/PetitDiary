@@ -17,7 +17,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -83,7 +82,7 @@ fun RadiantShimmerHost(content: @Composable () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val visible = tabVisible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val phase: State<Float> = if (visible) {
+    val phase: State<Float>? = if (visible) {
         val transition = rememberInfiniteTransition(label = "radiantShimmerHost")
         val raw = transition.animateFloat(
             initialValue = 0f,
@@ -96,7 +95,7 @@ fun RadiantShimmerHost(content: @Composable () -> Unit) {
         )
         remember(raw) { derivedStateOf { quantizeClock(raw.value, SHEEN_PERIOD_MS * 2) } }
     } else {
-        remember { mutableFloatStateOf(0.16f) }
+        null
     }
     CompositionLocalProvider(LocalRadiantShimmerPhase provides phase, content = content)
 }

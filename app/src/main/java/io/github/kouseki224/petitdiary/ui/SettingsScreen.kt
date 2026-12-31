@@ -82,9 +82,11 @@ import io.github.kouseki224.petitdiary.data.AccountUidReader
 import io.github.kouseki224.petitdiary.data.AnnouncementRepository
 import io.github.kouseki224.petitdiary.data.PendingGate
 import io.github.kouseki224.petitdiary.data.SettingsRepository
+import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.update.UpdateManager
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
+import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.ThemeMark
@@ -119,9 +121,10 @@ fun SettingsScreen(
     val catalog = ServiceLocator.catalog
     val harvest = ServiceLocator.harvest
     val accounts = ServiceLocator.accounts
-    val activeAccount by accounts.activeAccountFlow.collectAsStateWithLifecycle()
-    val knownAccounts by accounts.knownAccountsFlow.collectAsStateWithLifecycle()
-    val profileVersion by accounts.profileVersionFlow.collectAsStateWithLifecycle()
+    val tabVisible = LocalTabVisible.current
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
+    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, accounts.knownAccountsFlow.value)
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
     var accountVersion by remember { mutableStateOf(0) }
     var showAccountEditor by remember { mutableStateOf(false) }
     var accountEditorTarget by remember { mutableStateOf<String?>(null) }
@@ -158,9 +161,9 @@ fun SettingsScreen(
     var usageGuideAppInfoFirst by remember { mutableStateOf(false) }
     var autoUidDetect by remember { mutableStateOf(settings.autoUidDetect) }
     val region = settings.region
-    val floatVisible by ServiceLocator.floatVisible.collectAsStateWithLifecycle()
-    val floatTick by ServiceLocator.floatConfigTickFlow.collectAsStateWithLifecycle()
-    val captureActive by ServiceLocator.captureActive.collectAsStateWithLifecycle()
+    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, ServiceLocator.floatVisible.value)
+    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, ServiceLocator.floatConfigTickFlow.value)
+    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, ServiceLocator.captureActive.value)
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
         floatClickThrough = settings.floatClickThrough

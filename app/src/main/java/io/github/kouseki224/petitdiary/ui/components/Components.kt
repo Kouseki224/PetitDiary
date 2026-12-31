@@ -60,6 +60,7 @@ import io.github.kouseki224.petitdiary.Screen
 import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.data.UiStateCache
+import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.theme.QualityGold
 import io.github.kouseki224.petitdiary.ui.theme.QualityGray
@@ -102,7 +103,7 @@ fun DiaryCard(
 
 @Composable
 fun AppTabBar(current: Screen, onSelect: (Screen) -> Unit) {
-    val pendingCount by UiStateCache.pendingCount.collectAsStateWithLifecycle()
+    val pendingCount by rememberVisibleFlow(UiStateCache.pendingCount, LocalTabVisible.current, 0)
     val tokens = LocalDiaryTokens.current
     val style = LocalUiStyle.current
     val dockShape = if (style == UiStyle.BENTO) RoundedCornerShape(27.dp) else RoundedCornerShape(18.dp, 18.dp, 20.dp, 8.dp)

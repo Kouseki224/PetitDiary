@@ -30,12 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -125,10 +127,13 @@ fun ThemeAssetImage(
     }
 }
 
-/** 首页/统计大卡上的主题纹样；颜色来自当前主题，形状由界面样式或友邻主题决定。 */
+private val StaticAmbientPhase: State<Float> = mutableFloatStateOf(0f)
+
+/** 首页/统计大卡上的主题纹样：返回 State 由绘制层直接读取，避免首页按 30fps 重组。 */
 @Composable
-fun rememberAmbientPhase(enabled: Boolean): Float {
-    if (!enabled) return 0f
+fun rememberAmbientPhase(enabled: Boolean): State<Float> {
+    val staticPhase = remember { mutableFloatStateOf(0f) }
+    if (!enabled) return staticPhase
     val transition = rememberInfiniteTransition(label = "ambient")
     val raw = transition.animateFloat(
         initialValue = 0f,
@@ -136,9 +141,8 @@ fun rememberAmbientPhase(enabled: Boolean): Float {
         animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
         label = "ambient-phase",
     )
-    // 11s 慢速氛围纹样按 30fps 量化，减少整页重组与重绘频率
-    val quantized = remember(raw) { derivedStateOf { ((raw.value * 330f).toInt()) / 330f } }
-    return quantized.value
+    // 11s 慢速氛围纹样按 30fps 量化；只在 Canvas / graphicsLayer 绘制阶段读取
+    return remember(raw) { derivedStateOf { ((raw.value * 330f).toInt()) / 330f } }
 }
 
 @Composable
@@ -146,15 +150,16 @@ fun ThemeMotif(
     modifier: Modifier = Modifier,
     style: UiStyle = LocalUiStyle.current,
     accent: ThemeAccent = LocalThemeAccent.current,
-    phase: Float = 0f,
+    phase: State<Float> = StaticAmbientPhase,
 ) {
     val t = LocalDiaryTokens.current
     Canvas(modifier) {
+        val phaseValue = phase.value
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
         val white = Color.White
-        val wave = sin(phase * 2.0 * Math.PI).toFloat()
+        val wave = sin(phaseValue * 2.0 * Math.PI).toFloat()
         val pulse = (wave + 1f) / 2f
 
         // 光晕与柔和底色，给大卡带一点空气感
@@ -257,7 +262,7 @@ fun ThemeMotif(
                     start = Offset(w * 0.06f, h * 0.86f),
                     end = Offset(w * 0.31f, h * 0.76f),
                     strokeWidth = 1.2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()), phase * 36f),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()), phaseValue * 36f),
                 )
                 drawCircle(white.copy(alpha = 0.38f), radius = 4.dp.toPx(), center = Offset(w * 0.31f, h * 0.755f), style = Stroke(1.2.dp.toPx()))
                 drawOval(white.copy(alpha = 0.14f), topLeft = Offset(w * 0.74f, h * 0.72f), size = Size(w * 0.14f, h * 0.07f))
@@ -279,7 +284,7 @@ fun ThemeMotif(
                 val center = Offset(w * 0.84f, h * 0.20f)
                 val rayInner = w * 0.052f
                 val rayOuter = w * 0.105f + pulse * 1.5.dp.toPx()
-                rotate(phase * 20f, pivot = center) {
+                rotate(phaseValue * 20f, pivot = center) {
                     for (i in 0 until 16) {
                         val a = i * Math.PI / 8.0
                         drawLine(
@@ -309,7 +314,7 @@ fun ThemeMotif(
                     size = Size(w * 0.46f, h * 0.34f),
                     style = Stroke(
                         width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 6.dp.toPx()), phase * 30f),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 6.dp.toPx()), phaseValue * 30f),
                     ),
                 )
                 drawCircle(white.copy(alpha = 0.26f), radius = w * 0.055f, center = Offset(w * 0.09f, h * 0.84f), style = Stroke(1.2.dp.toPx()))
@@ -327,7 +332,7 @@ fun ThemeMotif(
                     Triple(0.80f, 0.24f, white.copy(alpha = 0.24f)),
                 )
                 petals.forEachIndexed { i, (px, py, c) ->
-                    val sway = sin(phase * 2.0 * Math.PI + i * 0.9).toFloat() * 3.2.dp.toPx()
+                    val sway = sin(phaseValue * 2.0 * Math.PI + i * 0.9).toFloat() * 3.2.dp.toPx()
                     rotate(-12f + i * 14f, pivot = Offset(w * px, h * py)) {
                         drawOval(
                             color = c,
@@ -343,7 +348,7 @@ fun ThemeMotif(
                         startAngle = 200f, sweepAngle = 140f, useCenter = false,
                         topLeft = Offset(w * 0.03f - i * 3.dp.toPx(), h * 0.85f - i * 2.dp.toPx()),
                         size = Size(w * (0.15f + i * 0.045f), h * (0.10f + i * 0.03f)),
-                        style = Stroke(width = 1.15.dp.toPx(), pathEffect = if (i == 3) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), phase * 20f) else null),
+                        style = Stroke(width = 1.15.dp.toPx(), pathEffect = if (i == 3) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), phaseValue * 20f) else null),
                     )
                 }
             }

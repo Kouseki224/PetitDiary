@@ -47,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,12 +100,14 @@ import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerHost
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerOverlay
 import io.github.kouseki224.petitdiary.ui.components.ThemeAssetImage
 import io.github.kouseki224.petitdiary.ui.components.ThemeMotif
 import io.github.kouseki224.petitdiary.ui.components.ThemePickerPanel
 import io.github.kouseki224.petitdiary.ui.components.insetDashedBorder
 import io.github.kouseki224.petitdiary.ui.components.rememberAmbientPhase
+import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
 import io.github.kouseki224.petitdiary.ui.components.qualityColor
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
 import io.github.kouseki224.petitdiary.ui.theme.LocalThemeAccent
@@ -182,19 +185,20 @@ fun HomeScreen(
     val themeAccent = LocalThemeAccent.current
     val tokens = LocalDiaryTokens.current
 
-    val captureActive by ServiceLocator.captureActive.collectAsStateWithLifecycle()
-    val engineStats by controller.stats.collectAsStateWithLifecycle()
-    val isPaused by controller.isPausedFlow.collectAsStateWithLifecycle()
-    val pendingCount by UiStateCache.pendingCount.collectAsStateWithLifecycle()
-    val todayCount by UiStateCache.todayCount.collectAsStateWithLifecycle()
-    val byCategory by UiStateCache.todayByCategory.collectAsStateWithLifecycle()
-    val recent by UiStateCache.recentToday.collectAsStateWithLifecycle()
-    val lastSession by UiStateCache.lastSession.collectAsStateWithLifecycle()
-    val recordStats by UiStateCache.recordStats.collectAsStateWithLifecycle()
-    val overlay by UiStateCache.overlay.collectAsStateWithLifecycle()
-    val activeAccount by accounts.activeAccountFlow.collectAsStateWithLifecycle()
-    val knownAccounts by accounts.knownAccountsFlow.collectAsStateWithLifecycle()
-    val profileVersion by accounts.profileVersionFlow.collectAsStateWithLifecycle()
+    val tabVisible = LocalTabVisible.current
+    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, ServiceLocator.captureActive.value)
+    val engineStats by rememberVisibleFlow(controller.stats, tabVisible, controller.stats.value)
+    val isPaused by rememberVisibleFlow(controller.isPausedFlow, tabVisible, controller.isPausedFlow.value)
+    val pendingCount by rememberVisibleFlow(UiStateCache.pendingCount, tabVisible, 0)
+    val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
+    val byCategory by rememberVisibleFlow(UiStateCache.todayByCategory, tabVisible, emptyList())
+    val recent by rememberVisibleFlow(UiStateCache.recentToday, tabVisible, emptyList())
+    val lastSession by rememberVisibleFlow(UiStateCache.lastSession, tabVisible, emptyList())
+    val recordStats by rememberVisibleFlow(UiStateCache.recordStats, tabVisible, emptyMap())
+    val overlay by rememberVisibleFlow(UiStateCache.overlay, tabVisible, null)
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
+    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, accounts.knownAccountsFlow.value)
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
     val speciesList = io.github.kouseki224.petitdiary.ui.components.rememberSpeciesList()
 
     var showRecord by remember { mutableStateOf(false) }
@@ -206,13 +210,13 @@ fun HomeScreen(
     var autoPausePref by remember { mutableStateOf(ServiceLocator.settings.autoPause) }
     val todayProfit = overlay?.profit ?: 0.0
     val settings = ServiceLocator.settings
-    val floatVisible by ServiceLocator.floatVisible.collectAsStateWithLifecycle()
-    val floatTick by ServiceLocator.floatConfigTickFlow.collectAsStateWithLifecycle()
+    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, ServiceLocator.floatVisible.value)
+    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, ServiceLocator.floatConfigTickFlow.value)
     var floatEnabled by remember { mutableStateOf(settings.floatEnabled) }
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
     }
-    val guideReplayTick by ServiceLocator.homeGuideReplayTickFlow.collectAsStateWithLifecycle()
+    val guideReplayTick by rememberVisibleFlow(ServiceLocator.homeGuideReplayTickFlow, tabVisible, ServiceLocator.homeGuideReplayTickFlow.value)
     var handledReplayTick by remember { mutableIntStateOf(guideReplayTick) }
     var guideStep by rememberSaveable { mutableStateOf<Int?>(null) }
     var guideAppearancePending by rememberSaveable { mutableStateOf(false) }
@@ -461,6 +465,7 @@ fun HomeScreen(
         guideStep = null
         guideAppearancePending = false
     }
+    RadiantShimmerHost {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -645,6 +650,7 @@ fun HomeScreen(
                 },
             )
         }
+    }
     }
 }
 
@@ -1007,7 +1013,7 @@ private fun BentoHero(
     byCategory: List<io.github.kouseki224.petitdiary.data.CategoryCount>,
     featuredPath: String,
     onPickFeatured: () -> Unit,
-    phase: Float,
+    phase: State<Float>,
     onStart: () -> Unit,
     onStartBounds: (Rect) -> Unit,
     onStop: () -> Unit,
@@ -1159,11 +1165,11 @@ private fun BentoHero(
                                 gap = 3.5.dp,
                             ),
                     )
-                    val wave = sin(phase * 2.0 * PI).toFloat()
                     Box(
                         Modifier
                             .size(92.dp)
                             .graphicsLayer {
+                                val wave = sin(phase.value * 2.0 * PI).toFloat()
                                 translationY = wave * 6f
                                 rotationZ = -4f + wave * 1.8f
                             }
@@ -1195,7 +1201,10 @@ private fun BentoHero(
                         Modifier
                             .align(Alignment.TopEnd)
                             .size(16.dp)
-                            .graphicsLayer { alpha = 0.55f + 0.45f * ((wave + 1f) / 2f) },
+                            .graphicsLayer {
+                                val wave = sin(phase.value * 2.0 * PI).toFloat()
+                                alpha = 0.55f + 0.45f * ((wave + 1f) / 2f)
+                            },
                         tint = tokens.heroHi,
                     )
                     Icon(
@@ -1204,7 +1213,10 @@ private fun BentoHero(
                         Modifier
                             .align(Alignment.BottomStart)
                             .size(11.dp)
-                            .graphicsLayer { alpha = 0.4f + 0.4f * ((1f - wave) / 2f) },
+                            .graphicsLayer {
+                                val wave = sin(phase.value * 2.0 * PI).toFloat()
+                                alpha = 0.4f + 0.4f * ((1f - wave) / 2f)
+                            },
                         tint = Color.White.copy(alpha = 0.65f),
                     )
                     Box(
@@ -1306,7 +1318,7 @@ private fun PlanetHero(
     byCategory: List<io.github.kouseki224.petitdiary.data.CategoryCount>,
     onPickSatellite: (String) -> Unit,
     onAccent: (ThemeAccent) -> Unit,
-    phase: Float,
+    phase: State<Float>,
 ) {
     val resumed = rememberIsResumed()
     val elapsed by androidx.compose.runtime.produceState(0L, active, elapsedBase, resumed) {
@@ -1369,12 +1381,13 @@ private fun PlanetHero(
                         .height(232.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val wave = sin(phase * 2.0 * PI).toFloat()
                     Canvas(Modifier.matchParentSize()) {
+                        val phaseValue = phase.value
+                        val wave = sin(phaseValue * 2.0 * PI).toFloat()
                         val c = center
                         val breathe = 0.5f + 0.5f * wave
-                        val ring1Angle = -20f + sin(phase * 2.0 * PI + 0.4).toFloat() * 3.2f
-                        val ring2Angle = 26f - sin(phase * 2.0 * PI).toFloat() * 3.2f
+                        val ring1Angle = -20f + sin(phaseValue * 2.0 * PI + 0.4).toFloat() * 3.2f
+                        val ring2Angle = 26f - sin(phaseValue * 2.0 * PI).toFloat() * 3.2f
                         rotate(ring2Angle, pivot = c) {
                             val rw = 212.dp.toPx()
                             val rh = 104.dp.toPx()
@@ -1394,7 +1407,7 @@ private fun PlanetHero(
                                 size = Size(rw, rh),
                                 style = Stroke(width = 1.4.dp.toPx()),
                             )
-                            val ang = (phase * 2.0 * PI + 0.8).toFloat()
+                            val ang = (phaseValue * 2.0 * PI + 0.8).toFloat()
                             drawCircle(
                                 color = tokens.butter.copy(alpha = 0.92f),
                                 radius = 2.6.dp.toPx(),
@@ -1419,7 +1432,11 @@ private fun PlanetHero(
                             .align(Alignment.TopStart)
                             .padding(start = 38.dp, top = 26.dp)
                             .size(14.dp)
-                            .graphicsLayer { alpha = 0.72f + 0.28f * sin(phase * 2.0 * PI).toFloat(); rotationZ = sin(phase * 2.0 * PI).toFloat() * 10f },
+                            .graphicsLayer {
+                                val wave = sin(phase.value * 2.0 * PI).toFloat()
+                                alpha = 0.72f + 0.28f * wave
+                                rotationZ = wave * 10f
+                            },
                         tint = tokens.butter,
                     )
                     Icon(
@@ -1429,13 +1446,16 @@ private fun PlanetHero(
                             .align(Alignment.BottomStart)
                             .padding(start = 46.dp, bottom = 26.dp)
                             .size(9.dp)
-                            .graphicsLayer { alpha = 0.6f + 0.3f * cos(phase * 2.0 * PI).toFloat() },
+                            .graphicsLayer {
+                                alpha = 0.6f + 0.3f * cos(phase.value * 2.0 * PI).toFloat()
+                            },
                         tint = tokens.butter.copy(alpha = 0.85f),
                     )
                     Box(
                         Modifier
                             .size(190.dp)
                             .graphicsLayer {
+                                val wave = sin(phase.value * 2.0 * PI).toFloat()
                                 translationY = wave * 3.5f
                                 scaleX = 1f + 0.018f * wave
                                 scaleY = 1f + 0.018f * wave
@@ -1453,7 +1473,7 @@ private fun PlanetHero(
                         ) {
                             Canvas(Modifier.matchParentSize()) {
                                 val r = size.minDimension
-                                val drift = sin(phase * 2.0 * PI).toFloat()
+                                val drift = sin(phase.value * 2.0 * PI).toFloat()
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(tokens.orbA, tokens.orbB, tokens.orbC),
@@ -1527,8 +1547,9 @@ private fun PlanetHero(
                             .align(Alignment.TopEnd)
                             .padding(end = 15.dp, top = 14.dp)
                             .graphicsLayer {
-                                translationX = sin(phase * 2.0 * PI + 1.2).toFloat() * 3.5f
-                                translationY = cos(phase * 2.0 * PI + 1.2).toFloat() * 3.5f
+                                val p = phase.value
+                                translationX = sin(p * 2.0 * PI + 1.2).toFloat() * 3.5f
+                                translationY = cos(p * 2.0 * PI + 1.2).toFloat() * 3.5f
                             },
                     ) {
                         PlanetSatellite(
@@ -1546,8 +1567,9 @@ private fun PlanetHero(
                             .align(Alignment.TopStart)
                             .padding(start = 15.dp, top = 102.dp)
                             .graphicsLayer {
-                                translationX = sin(phase * 2.0 * PI + 3.4).toFloat() * 3f
-                                translationY = cos(phase * 2.0 * PI + 3.4).toFloat() * 3f
+                                val p = phase.value
+                                translationX = sin(p * 2.0 * PI + 3.4).toFloat() * 3f
+                                translationY = cos(p * 2.0 * PI + 3.4).toFloat() * 3f
                             },
                     ) {
                         PlanetSatellite(
@@ -1565,8 +1587,9 @@ private fun PlanetHero(
                             .align(Alignment.BottomEnd)
                             .padding(end = 24.dp, bottom = 16.dp)
                             .graphicsLayer {
-                                translationX = sin(phase * 2.0 * PI + 5.3).toFloat() * 2.5f
-                                translationY = cos(phase * 2.0 * PI + 5.3).toFloat() * 2.5f
+                                val p = phase.value
+                                translationX = sin(p * 2.0 * PI + 5.3).toFloat() * 2.5f
+                                translationY = cos(p * 2.0 * PI + 5.3).toFloat() * 2.5f
                             },
                     ) {
                         PlanetSatellite(

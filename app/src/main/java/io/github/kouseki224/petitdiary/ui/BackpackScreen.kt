@@ -102,6 +102,7 @@ import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.EmptyHint
 import io.github.kouseki224.petitdiary.ui.components.RadiantBadge
 import io.github.kouseki224.petitdiary.ui.components.RadiantRecordBadge
+import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerHost
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerOverlay
 import io.github.kouseki224.petitdiary.ui.components.insetDashedBorder
 import io.github.kouseki224.petitdiary.ui.components.qualityColor
@@ -275,8 +276,8 @@ fun BackpackScreen(nav: AppNav) {
     val tabVisible = LocalTabVisible.current
     val bagStats by rememberVisibleFlow(UiStateCache.bagStats, tabVisible, emptyMap())
     val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
-    val activeAccount by accounts.activeAccountFlow.collectAsStateWithLifecycle()
-    val profileVersion by accounts.profileVersionFlow.collectAsStateWithLifecycle()
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
     val uiStyle = LocalUiStyle.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -361,6 +362,7 @@ fun BackpackScreen(nav: AppNav) {
     }
     val accountShort = remember(activeAccount, profileVersion) { accounts.accountDisplay(activeAccount).name }
 
+    RadiantShimmerHost {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -442,6 +444,7 @@ fun BackpackScreen(nav: AppNav) {
                 )
             }
         }
+    }
     }
 
     detail?.let { s ->

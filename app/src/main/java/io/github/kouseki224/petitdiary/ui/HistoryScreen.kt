@@ -48,9 +48,11 @@ import io.github.kouseki224.petitdiary.data.Category
 import io.github.kouseki224.petitdiary.data.SessionCategoryCount
 import io.github.kouseki224.petitdiary.data.SessionEntity
 import io.github.kouseki224.petitdiary.data.UiStateCache
+import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
+import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.EmptyHint
 import io.github.kouseki224.petitdiary.ui.components.HeaderBar
@@ -81,9 +83,10 @@ fun HistoryScreen(nav: AppNav) {
     val scope = rememberCoroutineScope()
     val harvest = ServiceLocator.harvest
 
-    val sessions by UiStateCache.recentSessions50.collectAsStateWithLifecycle()
-    val catCounts by UiStateCache.sessionCategoryCounts.collectAsStateWithLifecycle()
-    val confirmedTotal by UiStateCache.confirmedTotal.collectAsStateWithLifecycle()
+    val tabVisible = LocalTabVisible.current
+    val sessions by rememberVisibleFlow(UiStateCache.recentSessions50, tabVisible, emptyList())
+    val catCounts by rememberVisibleFlow(UiStateCache.sessionCategoryCounts, tabVisible, emptyList())
+    val confirmedTotal by rememberVisibleFlow(UiStateCache.confirmedTotal, tabVisible, 0)
     var filter by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -102,8 +105,10 @@ fun HistoryScreen(nav: AppNav) {
         }
     }
 
-    val visible = sessions.filter { s ->
-        filter == null || catCounts.any { it.sessionId == s.id && it.category == filter && it.n > 0 }
+    val visible = remember(sessions, filter, catCounts) {
+        sessions.filter { s ->
+            filter == null || catCounts.any { it.sessionId == s.id && it.category == filter && it.n > 0 }
+        }
     }
     // 月份分组标题在列表外预计算，避免 LazyColumn 复用/乱序组合时重复或丢失
     val visibleWithHeader = remember(visible) {
