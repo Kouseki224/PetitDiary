@@ -58,7 +58,7 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:assembleDebug -Pbuild.abi=universal
 
 # 临时覆盖版本号（环境变量 BUILD_VERSION_NAME / BUILD_VERSION_CODE 同效）
-./gradlew :app:assembleDebug -Pbuild.versionName=1.1.3-rc1 -Pbuild.versionCode=149
+./gradlew :app:assembleDebug -Pbuild.versionName=1.1.4-rc1 -Pbuild.versionCode=150
 ```
 
 说明：默认只打包 `arm64-v8a`；`universal` 会同时包含 `arm64-v8a` 与 `x86_64`，APK 体积会明显增大。提交构建配置时请保持默认值。
