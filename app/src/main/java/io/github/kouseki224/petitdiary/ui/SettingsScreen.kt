@@ -131,6 +131,7 @@ fun SettingsScreen(
     var floatAlpha by remember { mutableFloatStateOf(settings.floatAlpha) }
     var floatClickThrough by remember { mutableStateOf(settings.floatClickThrough) }
     var floatAutoFollow by remember { mutableStateOf(settings.floatAutoFollowCapture) }
+    var quickControlsEnabled by remember { mutableStateOf(settings.quickControlsEnabled) }
     var debugMode by remember { mutableStateOf(settings.debugMode) }
     var radiantNotifyEnabled by remember { mutableStateOf(settings.radiantNotifyEnabled) }
     var radiantScreenshotEnabled by remember { mutableStateOf(settings.radiantScreenshotEnabled) }
@@ -163,6 +164,7 @@ fun SettingsScreen(
         floatClickThrough = settings.floatClickThrough
         floatAlpha = settings.floatAlpha
         floatAutoFollow = settings.floatAutoFollowCapture
+        quickControlsEnabled = settings.quickControlsEnabled
     }
     LaunchedEffect(Unit) {
         announcementUnread = AnnouncementRepository.cached(context)
@@ -207,6 +209,20 @@ fun SettingsScreen(
             radiantNotifyEnabled = true
             settings.radiantNotifyEnabled = true
             Toast.makeText(context, "焕彩提示通知已开启", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val quickControlsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            quickControlsEnabled = true
+            settings.quickControlsEnabled = true
+            io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, true)
+        } else {
+            quickControlsEnabled = false
+            settings.quickControlsEnabled = false
+            io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, false)
+            Toast.makeText(context, "未获得通知权限，常驻通知栏保持关闭", Toast.LENGTH_LONG).show()
         }
     }
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -805,6 +821,25 @@ fun SettingsScreen(
                         io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
                     }
                     Toast.makeText(context, "已重置到正中上方", Toast.LENGTH_SHORT).show()
+                }
+                SettingSwitch(
+                    AppIcons.Bell, "常驻通知栏快捷控制",
+                    "在通知栏快速开始/停止记录、开关悬浮窗（需通知权限）",
+                    quickControlsEnabled,
+                ) { on ->
+                    if (!on) {
+                        quickControlsEnabled = false
+                        settings.quickControlsEnabled = false
+                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, false)
+                    } else if (Build.VERSION.SDK_INT >= 33 &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        quickControlsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        quickControlsEnabled = true
+                        settings.quickControlsEnabled = true
+                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, true)
+                    }
                 }
                 SettingSwitch(AppIcons.Test, "调试详情面板", "在悬浮窗里查看识别详情，排查问题时用", debugMode) {
                     debugMode = it

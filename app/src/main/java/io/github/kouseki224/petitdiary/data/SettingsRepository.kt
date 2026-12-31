@@ -103,6 +103,11 @@ class SettingsRepository private constructor(context: Context) {
         get() = sp.getBoolean(KEY_FLOAT_CLICK_THROUGH, false)
         set(value) = sp.edit().putBoolean(KEY_FLOAT_CLICK_THROUGH, value).apply()
 
+    // 常驻通知栏快捷控制（开始/停止记录、开关悬浮窗）
+    var quickControlsEnabled: Boolean
+        get() = sp.getBoolean(KEY_QUICK_CONTROLS_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_QUICK_CONTROLS_ENABLED, value).apply()
+
     // 焕彩标记与统计始终开启；通知提示与自动截图各自独立开关（默认关闭）
     var radiantNotifyEnabled: Boolean
         get() = sp.getBoolean(KEY_RADIANT_NOTIFY_ENABLED, false)
@@ -242,6 +247,7 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_FLOAT_AUTO_FOLLOW = "float_auto_follow_capture"
         private const val KEY_FLOAT_DRAG_HINT_SHOWN = "float_drag_hint_shown"
         private const val KEY_FLOAT_ALPHA = "float_alpha"
+        private const val KEY_QUICK_CONTROLS_ENABLED = "quick_controls_enabled"
         private const val KEY_FLOAT_CLICK_THROUGH = "float_click_through"
         private const val KEY_RADIANT_NOTIFY_ENABLED = "radiant_notify_enabled"
         private const val KEY_RADIANT_SCREENSHOT_ENABLED = "radiant_screenshot_enabled"

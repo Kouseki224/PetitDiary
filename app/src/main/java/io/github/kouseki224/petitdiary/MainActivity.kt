@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         syncFloatState()
+        syncQuickControls()
         ServiceLocator.controller.setPaused(ServiceLocator.settings.paused)
     }
 
@@ -160,6 +161,13 @@ class MainActivity : ComponentActivity() {
         ServiceLocator.setAppInMultiWindow(isInMultiWindowMode)
         // 授权「显示在其他应用上层」返回应用后自动恢复悬浮窗
         syncFloatState()
+        syncQuickControls()
+    }
+
+    private fun syncQuickControls() {
+        val enabled = ServiceLocator.settings.quickControlsEnabled &&
+            io.github.kouseki224.petitdiary.capture.QuickControlService.canNotify(this)
+        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(this, enabled)
     }
 
     private fun syncFloatState() {
@@ -225,7 +233,11 @@ private fun AppRoot(
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (granted && ServiceLocator.settings.quickControlsEnabled) {
+            io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, true)
+        }
+    }
     val projectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -258,6 +270,15 @@ private fun AppRoot(
             showUsageGuide = true
         } else {
             startProjection()
+        }
+    }
+
+    // 常驻通知栏默认开启：首次进入应用时申请通知权限，授权后同步启动快捷控制服务
+    LaunchedEffect(Unit) {
+        if (ServiceLocator.settings.quickControlsEnabled && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

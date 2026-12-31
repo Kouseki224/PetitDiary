@@ -76,6 +76,15 @@
                 android:value="overlay_control" />
         </service>
 
+        <service
+            android:name=".capture.QuickControlService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="quick_controls" />
+        </service>
+
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
