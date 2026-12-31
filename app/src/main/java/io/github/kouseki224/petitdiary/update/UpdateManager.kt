@@ -115,8 +115,9 @@ internal object ReleaseUpdateParser {
     fun selectApkAsset(assets: List<Asset>, versionName: String): Asset? {
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
         return apks.firstOrNull { it.name == "PetitDiary-$versionName-arm64-v8a.apk" }
-            ?: apks.firstOrNull { it.name.contains("arm64-v8a", ignoreCase = true) }
-            ?: apks.firstOrNull()
+            ?: apks.firstOrNull {
+                it.name.contains("-$versionName-") && it.name.contains("arm64-v8a", ignoreCase = true)
+            }
     }
 
     fun selectChecksumsAsset(assets: List<Asset>): Asset? =
@@ -297,7 +298,7 @@ object UpdateManager {
             val dir = File(context.filesDir, "updates").apply { mkdirs() }
             val cacheName = info.versionName.replace(Regex("[^0-9A-Za-z._-]"), "_")
             val target = File(dir, "update-$cacheName.apk")
-            val part = File(dir, "update-$cacheName.apk.part")
+            val part = File(dir, "update-$cacheName-${System.nanoTime()}.apk.part")
             if (target.exists() && verifyApk(context, target, info, reportSha = true)) {
                 withContext(Dispatchers.Main.immediate) { onProgress(1f, target.length(), target.length()) }
                 return@withContext Result.success(target)
@@ -442,9 +443,9 @@ object UpdateManager {
         runCatching { context.startActivity(intent) }
     }
 
-    fun installApk(context: Context, file: File, info: UpdateInfo): UpdateInstallStart {
+    suspend fun installApk(context: Context, file: File, info: UpdateInfo): UpdateInstallStart = withContext(Dispatchers.IO) {
         if (!file.exists()) throw UpdateException("安装包不存在，请重新下载")
-        if (!canInstallPackages(context)) return UpdateInstallStart.NEEDS_PERMISSION
+        if (!canInstallPackages(context)) return@withContext UpdateInstallStart.NEEDS_PERMISSION
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -470,7 +471,7 @@ object UpdateManager {
             runCatching { installer.abandonSession(sessionId) }
             throw UpdateException("无法启动安装：${t.message ?: "未知错误"}")
         }
-        return UpdateInstallStart.STARTED
+        UpdateInstallStart.STARTED
     }
 
     private fun networkMessage(e: IOException): String = when (e) {

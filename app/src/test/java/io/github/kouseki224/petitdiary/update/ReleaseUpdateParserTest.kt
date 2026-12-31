@@ -27,8 +27,12 @@ class ReleaseUpdateParserTest {
         )
         assertEquals("PetitDiary-1.1.3-arm64-v8a.apk", ReleaseUpdateParser.selectApkAsset(assets, "1.1.3")?.name)
         assertEquals("SHA256SUMS.txt", ReleaseUpdateParser.selectChecksumsAsset(assets)?.name)
-        val fallback = listOf(ReleaseUpdateParser.Asset("custom-arm64-v8a.apk", "https://example.com/b.apk", 1, ""))
-        assertEquals("custom-arm64-v8a.apk", ReleaseUpdateParser.selectApkAsset(fallback, "1.1.3")?.name)
+        val fallback = listOf(ReleaseUpdateParser.Asset("custom-1.1.3-arm64-v8a.apk", "https://example.com/b.apk", 1, ""))
+        assertEquals("custom-1.1.3-arm64-v8a.apk", ReleaseUpdateParser.selectApkAsset(fallback, "1.1.3")?.name)
+        val wrongAbi = listOf(ReleaseUpdateParser.Asset("PetitDiary-1.1.3-x86_64.apk", "https://example.com/c.apk", 1, ""))
+        assertNull(ReleaseUpdateParser.selectApkAsset(wrongAbi, "1.1.3"))
+        val longerVersion = listOf(ReleaseUpdateParser.Asset("PetitDiary-1.1.30-arm64-v8a.apk", "https://example.com/d.apk", 1, ""))
+        assertNull(ReleaseUpdateParser.selectApkAsset(longerVersion, "1.1.3"))
         assertNull(ReleaseUpdateParser.selectApkAsset(listOf(assets[0]), "1.1.3"))
     }
 

@@ -72,15 +72,21 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     }
     var job by remember { mutableStateOf<Job?>(null) }
 
-    fun beginInstall(file: File, info: UpdateInfo) {
-        runCatching { UpdateManager.installApk(context, file, info) }
-            .onSuccess { result ->
-                state = when (result) {
+    fun beginInstall(file: File, info: UpdateInfo, cancelCurrent: Boolean = true) {
+        if (cancelCurrent) job?.cancel()
+        job = scope.launch {
+            state = UpdateUiState.Verifying(info)
+            val result = runCatching { UpdateManager.installApk(context, file, info) }
+            result.onSuccess { start ->
+                state = when (start) {
                     UpdateInstallStart.STARTED -> UpdateUiState.Installing(info)
                     UpdateInstallStart.NEEDS_PERMISSION -> UpdateUiState.NeedsPermission(info, file)
                 }
+            }.onFailure { error ->
+                if (error is CancellationException) return@launch
+                state = UpdateUiState.Failed(info, error.message ?: "无法启动安装")
             }
-            .onFailure { state = UpdateUiState.Failed(info, it.message ?: "无法启动安装") }
+        }
     }
 
     fun startDownload(info: UpdateInfo) {
@@ -93,7 +99,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
             result.fold(
                 onSuccess = { file ->
                     state = UpdateUiState.Verifying(info)
-                    beginInstall(file, info)
+                    beginInstall(file, info, cancelCurrent = false)
                 },
                 onFailure = { error ->
                     if (error is CancellationException) return@launch
