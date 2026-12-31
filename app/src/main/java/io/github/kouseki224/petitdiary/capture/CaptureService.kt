@@ -188,9 +188,7 @@ class CaptureService : Service() {
     private fun applyAutoFloatOnStop() {
         if (!autoFloatActive) return
         autoFloatActive = false
-        ServiceLocator.settings.floatEnabled = false
-        ServiceLocator.notifyFloatConfigChanged()
-        FloatWindowService.sync(this, false)
+        // 停止记录后保留悬浮窗，方便直接再次开始；隐藏仍由悬浮窗内「隐藏」或设置开关控制
     }
 
     private fun startAsForeground(): Boolean {

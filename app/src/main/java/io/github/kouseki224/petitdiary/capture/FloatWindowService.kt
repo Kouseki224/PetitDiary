@@ -48,6 +48,7 @@ import io.github.kouseki224.petitdiary.ui.theme.ThemePaletteResolver
 import io.github.kouseki224.petitdiary.ui.theme.UiStyle
 import io.github.kouseki224.petitdiary.recognition.RecognitionController
 import io.github.kouseki224.petitdiary.util.OverlayText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,6 +123,10 @@ class FloatWindowService : Service() {
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val statsRepo: StatsRepository by lazy { StatsRepository.get(applicationContext) }
+    private val snapshotLock = Any()
+    private var snapshotRefreshing = false
+    private var snapshotRefreshQueued = false
     private var refreshJob: Job? = null
     private var stateJob: Job? = null
     private var tickerJob: Job? = null
@@ -564,6 +569,62 @@ class FloatWindowService : Service() {
         pendingRow?.addView(goConfirm)
         card.addView(pendingRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
 
+        // 透明度快捷调节：单行内联滑杆，避免展开卡片被明显撑高
+        val opacityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2f), dp(5f), dp(2f), dp(2f))
+        }
+        opacityRow.addView(TextView(this).apply {
+            text = "透明度"
+            textSize = 10f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(cInk)
+        })
+        val opacityValue = TextView(this).apply {
+            text = "${(ServiceLocator.settings.floatAlpha * 100).roundToInt()}%"
+            textSize = 9.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(cAccent)
+            gravity = Gravity.END
+        }
+        opacityRow.addView(
+            opacityValue,
+            LinearLayout.LayoutParams(dp(38f), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6f) },
+        )
+        val opacitySlider = MiniSlider(this).apply {
+            setColors(cLine, cAccent, cBg, cAccent)
+            fraction = ((ServiceLocator.settings.floatAlpha.coerceIn(0.3f, 1f) - 0.3f) / 0.7f)
+            onFraction = { f ->
+                val alpha = (0.3f + f.coerceIn(0f, 1f) * 0.7f).coerceIn(0.3f, 1f)
+                opacityValue.text = "${(alpha * 100).roundToInt()}%"
+                val p = params
+                if (p != null) {
+                    p.alpha = if (ServiceLocator.settings.floatClickThrough && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        alpha.coerceAtMost(0.8f)
+                    } else {
+                        alpha
+                    }
+                    runCatching { wm?.updateViewLayout(capsule, p) }
+                }
+            }
+            onFinished = { f ->
+                val alpha = ((0.3f + f.coerceIn(0f, 1f) * 0.7f).coerceIn(0.3f, 1f) * 100f).roundToInt() / 100f
+                ServiceLocator.settings.floatAlpha = alpha
+                ServiceLocator.notifyFloatConfigChanged()
+                applyWindowConfig()
+                opacityValue.text = "${(alpha * 100).roundToInt()}%"
+            }
+        }
+        opacityRow.addView(
+            opacitySlider,
+            LinearLayout.LayoutParams(0, dp(26f), 1f).apply { marginStart = dp(4f) },
+        )
+        card.addView(
+            opacityRow,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2f) },
+        )
+
         // 点击穿透开关（在悬浮窗内直接开启）
         val penRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -893,6 +954,28 @@ class FloatWindowService : Service() {
             setOnClickListener { onClick() }
         }
 
+    private fun pulseNumber(view: TextView) {
+        view.animate().cancel()
+        view.scaleX = 0.86f
+        view.scaleY = 0.86f
+        view.alpha = 0.58f
+        view.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(190L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    private fun setPlainNumber(tv: TextView?, value: String) {
+        if (tv == null) return
+        val old = tv.text?.toString()
+        if (old == value) return
+        tv.text = value
+        if (!old.isNullOrEmpty()) pulseNumber(tv)
+    }
+
     private fun setMetric(tv: TextView?, num: String, unit: String, color: Int) {
         tv ?: return
         val sb = SpannableStringBuilder(num)
@@ -900,31 +983,69 @@ class FloatWindowService : Service() {
         sb.append(" ").append(unit)
         sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         sb.setSpan(ForegroundColorSpan(cMuted), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val changed = tv.text?.toString() != sb.toString()
         tv.text = sb
         tv.setTextColor(color)
+        if (changed) pulseNumber(tv)
     }
 
     private fun startPolling() {
         if (refreshJob?.isActive == true) return
         refreshJob = scope.launch {
-            val stats = StatsRepository.get(applicationContext)
             var lastFetchAt = 0L
             while (isActive && capsule != null) {
                 val now = System.currentTimeMillis()
                 val active = ServiceLocator.captureActive.value
                 val intervalMs = if (active) 4_000L else 10_000L
                 if (lastFetchAt == 0L || now - lastFetchAt >= intervalMs) {
-                    val snap = runCatching { stats.overlaySnapshot() }.getOrNull()
-                    lastSnapshot = snap
                     lastFetchAt = now
-                    uiHandler.post { if (capsule != null) applySnapshot(snap) }
+                    refreshSnapshotNow()
                 }
                 delay(1_000L)
             }
         }
     }
 
-    // 直接观察录屏/暂停/账号档案切换，立即刷新悬浮窗，不依赖 2 秒轮询
+    // 识别成功后立即拉取快照，不再等下一轮轮询；同一时刻的多次触发合并为一次补刷
+    private fun refreshSnapshotNow() {
+        if (capsule == null) return
+        synchronized(snapshotLock) {
+            if (snapshotRefreshing) {
+                snapshotRefreshQueued = true
+                return
+            }
+            snapshotRefreshing = true
+        }
+        scope.launch {
+            try {
+                while (true) {
+                    val snap = runCatching { statsRepo.overlaySnapshot() }.getOrNull()
+                    if (snap != null) {
+                        lastSnapshot = snap
+                        uiHandler.post { if (capsule != null) applySnapshot(snap) }
+                    }
+                    val again = synchronized(snapshotLock) {
+                        if (snapshotRefreshQueued) {
+                            snapshotRefreshQueued = false
+                            true
+                        } else {
+                            snapshotRefreshing = false
+                            false
+                        }
+                    }
+                    if (!again) break
+                }
+            } catch (e: CancellationException) {
+                synchronized(snapshotLock) {
+                    snapshotRefreshing = false
+                    snapshotRefreshQueued = false
+                }
+                throw e
+            }
+        }
+    }
+
+    // 直接观察录屏/暂停/账号档案切换，立即刷新悬浮窗，不依赖轮询
     private fun startStateObserver() {
         if (stateJob?.isActive == true) return
         stateJob = scope.launch {
@@ -936,6 +1057,7 @@ class FloatWindowService : Service() {
                 .distinctUntilChanged()
                 .collect {
                     uiHandler.post { if (capsule != null) applySnapshot(lastSnapshot) }
+                    refreshSnapshotNow()
                 }
         }
     }
@@ -945,6 +1067,7 @@ class FloatWindowService : Service() {
         tickerJob = scope.launch {
             ServiceLocator.controller.recorded.collect { notice ->
                 uiHandler.post { if (capsule != null) enqueueTicker(notice) }
+                refreshSnapshotNow()
             }
         }
     }
@@ -1043,8 +1166,8 @@ class FloatWindowService : Service() {
             else -> cAccent
         }
         (dotView?.background as? GradientDrawable)?.setColor(dotColor)
-        countText?.text = (snap?.todayCount ?: 0).toString()
-        coinText?.text = "${(snap?.profit ?: 0.0).roundToInt()} 碎钱"
+        setPlainNumber(countText, (snap?.todayCount ?: 0).toString())
+        setPlainNumber(coinText, "${(snap?.profit ?: 0.0).roundToInt()} 碎钱")
 
         if (lastActiveShown != null && lastActiveShown != active) {
             Toast.makeText(this, if (active) "已开始记录" else "记录已停止", Toast.LENGTH_SHORT).show()
@@ -1418,6 +1541,88 @@ class FloatWindowService : Service() {
         capsule = null
         wm = null
         super.onDestroy()
+    }
+
+    // 透明度内联滑杆：原生 SeekBar 在各 ROM 上着色差异大，自绘保持与卡片圆角/主题色一致
+    private class MiniSlider(context: Context) : View(context) {
+        var fraction: Float = 1f
+        var onFraction: ((Float) -> Unit)? = null
+        var onFinished: ((Float) -> Unit)? = null
+        private var trackColor = 0xFFE7E1CF.toInt()
+        private var fillColor = 0xFF4E8D46.toInt()
+        private var thumbFill = 0xFFFFFFFF.toInt()
+        private var thumbStroke = 0xFF4E8D46.toInt()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val density = resources.displayMetrics.density
+
+        init {
+            isClickable = true
+        }
+
+        fun setColors(track: Int, fill: Int, thumbBg: Int, thumbEdge: Int) {
+            trackColor = track
+            fillColor = fill
+            thumbFill = thumbBg
+            thumbStroke = thumbEdge
+            invalidate()
+        }
+
+        private fun updateFromX(x: Float) {
+            val r = 8f * density
+            val usable = (width - r * 2f).coerceAtLeast(1f)
+            fraction = ((x - r) / usable).coerceIn(0f, 1f)
+            invalidate()
+            onFraction?.invoke(fraction)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cy = height / 2f
+            val r = 8f * density
+            val x0 = r
+            val x1 = (width - r).coerceAtLeast(x0)
+            val trackH = 4f * density
+            paint.style = Paint.Style.FILL
+            paint.color = trackColor
+            canvas.drawRoundRect(x0, cy - trackH / 2f, x1, cy + trackH / 2f, trackH / 2f, trackH / 2f, paint)
+            val tx = x0 + (x1 - x0) * fraction.coerceIn(0f, 1f)
+            paint.color = fillColor
+            canvas.drawRoundRect(x0, cy - trackH / 2f, tx, cy + trackH / 2f, trackH / 2f, trackH / 2f, paint)
+            paint.color = thumbFill
+            canvas.drawCircle(tx, cy, r, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f * density
+            paint.color = thumbStroke
+            canvas.drawCircle(tx, cy, r, paint)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    updateFromX(event.x)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    updateFromX(event.x)
+                    onFinished?.invoke(fraction)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    onFinished?.invoke(fraction)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
     }
 
     // 分类占比条：三段色条（鱼 / 虫 / 岸）

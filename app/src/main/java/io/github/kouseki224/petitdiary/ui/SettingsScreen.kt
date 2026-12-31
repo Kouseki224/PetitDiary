@@ -771,7 +771,7 @@ fun SettingsScreen(
                 }
                 SettingSwitch(
                     AppIcons.Float, "记录时自动显示悬浮窗",
-                    "开始记录自动出现，停止记录自动隐藏（需悬浮窗权限）",
+                    "开始记录自动出现，停止后保留以便快速再次开始（需悬浮窗权限）",
                     floatAutoFollow,
                 ) { on ->
                     floatAutoFollow = on
