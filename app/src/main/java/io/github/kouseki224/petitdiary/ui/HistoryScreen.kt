@@ -68,7 +68,9 @@ import io.github.kouseki224.petitdiary.ui.theme.cardShape
 import io.github.kouseki224.petitdiary.ui.theme.heroShape
 import io.github.kouseki224.petitdiary.ui.theme.tileShape
 import io.github.kouseki224.petitdiary.util.TimeUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,9 +98,11 @@ fun HistoryScreen(nav: AppNav) {
         if (uri != null) {
             scope.launch {
                 runCatching {
-                    val json = harvest.exportJson(ServiceLocator.catalog.catalogVersion)
-                    val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
-                    stream.use { it.write(json.toByteArray()) }
+                    withContext(Dispatchers.IO) {
+                        val json = harvest.exportJson(ServiceLocator.catalog.catalogVersion)
+                        val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
+                        stream.use { it.write(json.toByteArray()) }
+                    }
                 }.onSuccess { android.widget.Toast.makeText(context, "记录已导出", android.widget.Toast.LENGTH_SHORT).show() }
                     .onFailure { android.widget.Toast.makeText(context, "导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
             }

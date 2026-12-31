@@ -73,6 +73,9 @@ interface EventDao {
     @Update
     suspend fun update(event: HarvestEventEntity)
 
+    @Query("SELECT id FROM events")
+    suspend fun allIds(): List<String>
+
     @Query("SELECT * FROM events WHERE id = :id")
     suspend fun byId(id: String): HarvestEventEntity?
 

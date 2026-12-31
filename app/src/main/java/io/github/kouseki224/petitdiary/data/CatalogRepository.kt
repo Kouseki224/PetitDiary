@@ -98,23 +98,6 @@ class CatalogRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun importFromJson(context: Context, json: String, sourceLabel: String): ImportResult {
-        val obj = JSONObject(json)
-        require(obj.has("species")) { "无法识别的图鉴格式：缺少 species 字段" }
-        val species = parseUnified(json, sourceLabel)
-        require(species.isNotEmpty()) { "图鉴为空" }
-        val ids = species.map { it.id }
-        require(ids.size == ids.toSet().size) { "存在重复 ID" }
-        species.forEach { require(it.category in Category.ALL) { "非法类别：${it.category}" } }
-        catalogDao.replaceAll(species.map { it.toEntity() })
-        cache = species
-        _speciesFlow.value = species
-        version = normalizeCatalogVersion(obj.optString("catalogVersion", sourceLabel))
-        saveMeta(imported = true, version = version)
-        rebuildIndex()
-        return ImportResult(species.size, version)
-    }
-
     private fun saveMeta(imported: Boolean, version: String) {
         meta.edit().putBoolean(KEY_IMPORTED, imported).putString(KEY_VERSION, version).apply()
     }
@@ -205,8 +188,6 @@ class CatalogRepository private constructor(context: Context) {
         iconPath = iconPath, quality = quality, location = location,
         season = season, time = time, weather = weather, collection = collection, source = source,
     )
-
-    data class ImportResult(val count: Int, val version: String)
 
     sealed class MatchResult {
         data class Exact(val species: Species) : MatchResult()

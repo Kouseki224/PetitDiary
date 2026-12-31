@@ -102,7 +102,9 @@ import io.github.kouseki224.petitdiary.ui.theme.buttonShape
 import io.github.kouseki224.petitdiary.ui.theme.fieldShape
 import io.github.kouseki224.petitdiary.ui.theme.statusGradient
 import io.github.kouseki224.petitdiary.ui.theme.tileShape
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -187,9 +189,10 @@ fun SettingsScreen(
         if (uri != null) {
             scope.launch {
                 runCatching {
-                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("无法读取文件")
-                    harvest.importJson(text, catalog.catalogVersion)
+                    withContext(Dispatchers.IO) {
+                        val text = readImportJson(context, uri)
+                        harvest.importJson(text, catalog.catalogVersion)
+                    }
                 }.onSuccess { r ->
                     val skip = if (r.eventsSkipped > 0) "，跳过重复 ${r.eventsSkipped} 条" else ""
                     Toast.makeText(context, "导入完成：新增 ${r.sessionsAdded} 场 / ${r.eventsAdded} 条记录$skip", Toast.LENGTH_LONG).show()
@@ -260,9 +263,11 @@ fun SettingsScreen(
         if (uri != null) {
             scope.launch {
                 runCatching {
-                    val json = harvest.exportJson(catalog.catalogVersion)
-                    val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
-                    stream.use { it.write(json.toByteArray()) }
+                    withContext(Dispatchers.IO) {
+                        val json = harvest.exportJson(catalog.catalogVersion)
+                        val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
+                        stream.use { it.write(json.toByteArray()) }
+                    }
                 }.onSuccess { Toast.makeText(context, "记录已导出", Toast.LENGTH_SHORT).show() }
                     .onFailure { Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
             }
@@ -1999,6 +2004,23 @@ private fun SettingSwitch(
             )
         }
     }
+}
+
+private fun readImportJson(context: android.content.Context, uri: Uri): String {
+    val maxBytes = 16 * 1024 * 1024
+    return context.contentResolver.openInputStream(uri)?.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) error("导入文件过大（最大 16 MB）")
+            out.write(buf, 0, n)
+        }
+        out.toByteArray().toString(Charsets.UTF_8)
+    } ?: error("无法读取文件")
 }
 
 @Composable

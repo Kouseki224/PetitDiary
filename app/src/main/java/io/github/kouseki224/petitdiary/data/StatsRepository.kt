@@ -134,7 +134,7 @@ class StatsRepository private constructor(context: Context) {
         var max = 0.0
         var priced = 0
         var unpriced = 0
-        val cookable = mutableListOf<Pair<Double, SpeciesStat>>()
+        val cookable = mutableListOf<Pair<Double, Int>>()
         for (s in species) {
             if (!s.catalogLinked) { unpriced += s.count; continue }
             val entry = prices[s.name]
@@ -151,7 +151,7 @@ class StatsRepository private constructor(context: Context) {
                     else -> s.quality != Quality.GOLD && s.quality != Quality.PURPLE
                 }
                 if (inScope && s.soupEligible && s.category == "fish") {
-                    repeat(normal) { cookable.add(s.unitWeighted to s) }
+                    cookable.add(s.unitWeighted to normal)
                 }
             }
             if (radiant > 0 && radiantSell) {
@@ -163,16 +163,26 @@ class StatsRepository private constructor(context: Context) {
             }
         }
         // 时鱼汤净收益 = base*(倍率-1)，选单价最高的合规鱼入锅收益最大
+        // 按物种聚合数量后再取最高价，避免为每条鱼创建 Pair 和排序
         cookable.sortByDescending { it.first }
-        val pots = cookable.size / 2
-        val cooked = cookable.take(pots * 2)
-        val base = cooked.sumOf { it.first }
+        val totalCookable = cookable.sumOf { it.second }
+        val pots = totalCookable / 2
+        var need = pots * 2
+        var cookedCount = 0
+        var base = 0.0
+        for ((unit, qty) in cookable) {
+            if (need <= 0) break
+            val take = minOf(qty, need)
+            base += unit * take
+            cookedCount += take
+            need -= take
+        }
         val soup = base * mult
         val strategy = direct + base * (mult - 1)
         val cph = if (durationSecs >= 30) strategy / (durationSecs / 3600.0) else 0.0
         return ProfitResult(
             direct, min, max, strategy, soup, strategy - direct,
-            pots, cooked.size, priced, unpriced, cph,
+            pots, cookedCount, priced, unpriced, cph,
         )
     }
 
@@ -283,12 +293,12 @@ class StatsRepository private constructor(context: Context) {
     suspend fun summary(fromTs: Long = 0L): StatsBundle {
         catalog.awaitReady()
         val events = harvest.allForExport().filter { it.status == "confirmed" && it.capturedAt >= fromTs }
+        val eventsBySession = events.filter { it.sessionId != null }.groupBy { it.sessionId }
         val speciesMap = catalog.all().associateBy { it.id }
         val stats = toSpeciesStats(events, speciesMap)
 
         val sessions = harvest.allSessions().mapNotNull { s ->
-            val evs = events.filter { it.sessionId == s.id }
-            if (evs.isEmpty()) return@mapNotNull null
+            val evs = eventsBySession[s.id] ?: return@mapNotNull null
             val list = toSpeciesStats(evs, speciesMap)
             val durSecs = io.github.kouseki224.petitdiary.util.TimeUtil.effectiveDurationMs(
                 s.startedAt, s.endedAt ?: System.currentTimeMillis(), s.interruptionRanges,

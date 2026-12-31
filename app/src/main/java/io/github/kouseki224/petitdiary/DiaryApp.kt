@@ -21,9 +21,10 @@ class DiaryApp : Application() {
                 ?: android.os.Process.killProcess(android.os.Process.myPid())
         }
         ServiceLocator.init(this)
-        runCatching { UiStateCache.warmUp() }
-        val accounts = ServiceLocator.accounts
         ServiceLocator.appScope.launch {
+            // 数据库初始化与旧库备份可能较重，放到后台线程避免首帧卡顿
+            runCatching { UiStateCache.warmUp() }
+            val accounts = ServiceLocator.accounts
             // 旧版本数据在 default 档、新版本已切到 UID 档时，把遗留数据并回当前唯一 UID 档案，避免“升级后数据消失”
             runCatching {
                 val target = accounts.activeAccount

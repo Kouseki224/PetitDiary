@@ -423,6 +423,7 @@ class HarvestRepository private constructor(context: Context) {
         db.withTransaction {
             val existingSessions = sessionDao.allSessions(accountHash).toMutableList()
             val sessionMap = mutableMapOf<Long, Long>()
+            val insertedSessionIds = ArrayList<Long>()
             for (i in 0 until sessionsArr.length()) {
                 val o = sessionsArr.optJSONObject(i) ?: continue
                 val oldId = o.optLong("id", -1L)
@@ -458,14 +459,16 @@ class HarvestRepository private constructor(context: Context) {
                         )
                     )
                     sessionsAdded++
+                    insertedSessionIds.add(newId)
                     newId
                 }
                 if (oldId >= 0L) sessionMap[oldId] = localId
             }
+            val existingEventIds = eventDao.allIds().toMutableSet()
             for (i in 0 until eventsArr.length()) {
                 val o = eventsArr.optJSONObject(i) ?: continue
                 val id = o.optString("id", "").ifBlank { UUID.randomUUID().toString() }
-                if (eventDao.byId(id) != null) {
+                if (id in existingEventIds) {
                     eventsSkipped++
                     continue
                 }
@@ -521,7 +524,15 @@ class HarvestRepository private constructor(context: Context) {
                         isRadiant = o.optBoolean("isRadiant", false),
                     )
                 )
+                existingEventIds.add(id)
                 eventsAdded++
+            }
+            if (insertedSessionIds.isNotEmpty()) {
+                var removed = 0
+                for (id in insertedSessionIds) {
+                    if (sessionDao.deleteIfEmpty(id) > 0) removed++
+                }
+                sessionsAdded -= removed
             }
         }
         if (eventsAdded > 0 || sessionsAdded > 0) bumpEventsVersion()
