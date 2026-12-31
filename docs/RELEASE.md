@@ -16,7 +16,7 @@
 
 版本号在 `app/build.gradle.kts`：
 
-- `versionCode` 必须严格递增（当前 `150`）；
+- `versionCode` 必须严格递增（当前 `151`）；
 - `versionName` 使用语义版本（如 `1.1.0`、`1.1.1`、`1.2.0`）。
 
 发版步骤：
@@ -26,8 +26,8 @@
 3. 提交并推送到 `main`，等待 `Android CI` 通过；发布提交使用 `chore(release): 升级版本到 <versionName>`；
 4. 创建并推送与 `versionName` 一致的 annotated tag：
    ```bash
-   git tag -a v1.1.4 -m "PetitDiary 1.1.4"
-   git push origin v1.1.4
+   git tag -a v1.1.5 -m "PetitDiary 1.1.5"
+   git push origin v1.1.5
    ```
 5. `Release` 工作流自动：
    - 校验 4 个签名 Secrets；
