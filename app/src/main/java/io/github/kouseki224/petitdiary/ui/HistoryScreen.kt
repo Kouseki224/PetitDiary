@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kouseki224.petitdiary.AppNav
 import io.github.kouseki224.petitdiary.Screen
 import io.github.kouseki224.petitdiary.data.Category
@@ -98,7 +97,8 @@ fun HistoryScreen(nav: AppNav) {
             scope.launch {
                 runCatching {
                     val json = harvest.exportJson(ServiceLocator.catalog.catalogVersion)
-                    context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+                    val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
+                    stream.use { it.write(json.toByteArray()) }
                 }.onSuccess { android.widget.Toast.makeText(context, "记录已导出", android.widget.Toast.LENGTH_SHORT).show() }
                     .onFailure { android.widget.Toast.makeText(context, "导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
             }

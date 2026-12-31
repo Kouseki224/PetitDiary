@@ -2016,7 +2016,7 @@ class RecognitionController(
                 CatalogRepository.MatchResult.NotFound -> {}
             }
         }
-        // 括号名兜底（「XXX」等显式包裹）：仅在主流程未精确命中时尝试
+        // 括号名兜底（如「某某」等显式包裹）：仅在主流程未精确命中时尝试
         val bracketNames = ocrTexts.flatMap { t -> BRACKET_NAME.findAll(t).map { it.groupValues[1] } }
         for (bracketName in bracketNames) {
             val cand = ToastText.clean(bracketName)

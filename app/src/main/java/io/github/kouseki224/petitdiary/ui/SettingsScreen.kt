@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -262,7 +261,8 @@ fun SettingsScreen(
             scope.launch {
                 runCatching {
                     val json = harvest.exportJson(catalog.catalogVersion)
-                    context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+                    val stream = context.contentResolver.openOutputStream(uri) ?: error("无法打开导出文件")
+                    stream.use { it.write(json.toByteArray()) }
                 }.onSuccess { Toast.makeText(context, "记录已导出", Toast.LENGTH_SHORT).show() }
                     .onFailure { Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
             }

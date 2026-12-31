@@ -82,11 +82,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.flow.StateFlow
 import io.github.kouseki224.petitdiary.AppNav
 import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.Screen
@@ -103,6 +98,7 @@ import io.github.kouseki224.petitdiary.ui.components.EmptyHint
 import io.github.kouseki224.petitdiary.ui.components.RadiantBadge
 import io.github.kouseki224.petitdiary.ui.components.RadiantRecordBadge
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerHost
+import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerOverlay
 import io.github.kouseki224.petitdiary.ui.components.insetDashedBorder
 import io.github.kouseki224.petitdiary.ui.components.qualityColor
@@ -241,19 +237,6 @@ private fun BackpackSortMenu(
             }
         }
     }
-}
-
-@Composable
-private fun <T> rememberVisibleFlow(flow: StateFlow<T>, visible: Boolean, initial: T): androidx.compose.runtime.State<T> {
-    val state = remember(flow) { mutableStateOf(initial) }
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(flow, visible, owner) {
-        if (!visible) return@LaunchedEffect
-        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            flow.collect { state.value = it }
-        }
-    }
-    return state
 }
 
 @Composable

@@ -67,10 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import io.github.kouseki224.petitdiary.AppNav
 import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.Screen
@@ -84,6 +80,7 @@ import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
+import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.ThemeMark
@@ -92,23 +89,9 @@ import io.github.kouseki224.petitdiary.ui.theme.cardShape
 import io.github.kouseki224.petitdiary.ui.theme.fieldShape
 import io.github.kouseki224.petitdiary.ui.theme.pillShape
 import io.github.kouseki224.petitdiary.ui.theme.tileShape
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 private val CoinColor = Color(0xFFDD9A2B)
-
-@Composable
-private fun <T> rememberVisibleFlow(flow: StateFlow<T>, visible: Boolean, initial: T): androidx.compose.runtime.State<T> {
-    val state = remember(flow) { mutableStateOf(initial) }
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(flow, visible, owner) {
-        if (!visible) return@LaunchedEffect
-        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            flow.collect { state.value = it }
-        }
-    }
-    return state
-}
 
 @Composable
 fun StatsScreen(nav: AppNav) {
