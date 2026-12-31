@@ -21,18 +21,20 @@
 发版步骤：
 
 1. 更新 `versionCode`（+1）与 `versionName`；
-2. 在 `CHANGELOG.md` 增加 `## <versionName>` 小节，写清用户可感知变化（应用内更新弹窗会读取这些条目）；
-3. 提交并推送到 `main`，等待 `Android CI` 通过；
-4. 创建并推送与 `versionName` 一致的 tag：
+2. 在 `CHANGELOG.md` 增加 `## <versionName>` 小节，写清用户可感知变化（同时用于应用内更新弹窗和 GitHub Release 正文）；
+3. 提交并推送到 `main`，等待 `Android CI` 通过；发布提交使用 `chore(release): 升级版本到 <versionName>`；
+4. 创建并推送与 `versionName` 一致的 annotated tag：
    ```bash
-   git tag -a v1.1.2 -m "PetitDiary v1.1.2"
+   git tag -a v1.1.2 -m "PetitDiary 1.1.2"
    git push origin v1.1.2
    ```
 5. `Release` 工作流自动：
    - 校验 4 个签名 Secrets；
    - 构建 R8 Release APK 并验证签名；
    - 生成 `PetitDiary-<version>-arm64-v8a.apk`、`latest.json`、`SHA256SUMS.txt`；
-   - 创建 GitHub Release。
+   - 通过 `scripts/make_release_body.py` 从 `CHANGELOG.md` 生成发布说明（版本信息、更新日志、发布文件说明与完整变更链接），并用 `--notes-file` 创建 GitHub Release。
+
+Release 资产固定包含三项：APK、`latest.json`（应用内检查更新清单）和 `SHA256SUMS.txt`（APK 校验值）；缺少 `CHANGELOG.md` 当前版本小节时发布脚本会直接失败，避免出现没有发布日志的 Release。
 
 > tag 必须为 `v<versionName>`；不一致时 Release 工作流会直接失败。`latest.json` 通过
 > `https://github.com/Kouseki224/PetitDiary/releases/latest/download/latest.json` 稳定访问。
@@ -72,5 +74,6 @@ Debug 构建允许 `http://` 更新地址，可在本地起一个 HTTP 服务模
 - [ ] 更新依赖或模型时保留 `NOTICE.txt` 与 `licenses/`；
 - [ ] 每次发布确认 `verifyAll`、`regressionTest`、`ocrSampleTest` 通过；
 - [ ] 发布前核对 `versionCode` 递增、tag 与 `versionName` 一致；
+- [ ] `CHANGELOG.md` 已填写当前版本更新日志，确保 GitHub Release 正文完整；
 - [ ] 不提交 keystore、密码、`keystore.properties`、练习/测试截图或个人数据；
 - [ ] 发布前再次确认无签名密钥、个人截图或其他不应公开的材料。

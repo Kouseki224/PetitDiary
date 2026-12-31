@@ -80,6 +80,18 @@ jobs:
             --tag "${GITHUB_REF_NAME}" \
             --repo "${GITHUB_REPOSITORY}" \
             --out release-assets/latest.json
+          COMMIT="$(git rev-parse --short=7 HEAD)"
+          PREVIOUS_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          python3 scripts/make_release_body.py \
+            --version-code "${VERSION_CODE}" \
+            --version-name "${VERSION_NAME}" \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --commit "${COMMIT}" \
+            --previous-tag "${PREVIOUS_TAG}" \
+            --changelog CHANGELOG.md \
+            --out "$RUNNER_TEMP/release-body.md"
+          test -s "$RUNNER_TEMP/release-body.md"
           (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
           ls -lh release-assets
 
@@ -90,5 +102,5 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" release-assets/* \
             --title "PetitDiary ${TAG#v}" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/release-body.md" \
             --verify-tag
