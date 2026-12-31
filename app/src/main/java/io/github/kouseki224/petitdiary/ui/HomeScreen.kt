@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.offset
 import io.github.kouseki224.petitdiary.ui.components.pressClickable
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -46,16 +48,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +69,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +113,7 @@ import io.github.kouseki224.petitdiary.ui.theme.ThemeAccent
 import io.github.kouseki224.petitdiary.ui.theme.ThemeMode
 import io.github.kouseki224.petitdiary.ui.theme.UiStyle
 import io.github.kouseki224.petitdiary.ui.theme.accentDeep
+import io.github.kouseki224.petitdiary.ui.theme.buttonShape
 import io.github.kouseki224.petitdiary.ui.theme.cardShape
 import io.github.kouseki224.petitdiary.ui.theme.heroShape
 import io.github.kouseki224.petitdiary.ui.theme.pillShape
@@ -187,7 +198,7 @@ fun HomeScreen(
     val speciesList = io.github.kouseki224.petitdiary.ui.components.rememberSpeciesList()
 
     var showRecord by remember { mutableStateOf(false) }
-    var showAppearance by remember { mutableStateOf(false) }
+    var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var accountVersion by remember { mutableStateOf(0) }
     var showProfileEditor by remember { mutableStateOf(false) }
@@ -200,6 +211,30 @@ fun HomeScreen(
     var floatEnabled by remember { mutableStateOf(settings.floatEnabled) }
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
+    }
+    val guideReplayTick by ServiceLocator.homeGuideReplayTickFlow.collectAsStateWithLifecycle()
+    var handledReplayTick by remember { mutableIntStateOf(guideReplayTick) }
+    var guideStep by rememberSaveable { mutableStateOf<Int?>(null) }
+    var guideAppearancePending by rememberSaveable { mutableStateOf(false) }
+    var themeBounds by remember { mutableStateOf<Rect?>(null) }
+    var startBounds by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(Unit) {
+        if (!settings.homeGuideDone && guideStep == null) guideStep = 0
+    }
+    LaunchedEffect(guideReplayTick) {
+        if (guideReplayTick != handledReplayTick) {
+            handledReplayTick = guideReplayTick
+            settings.homeGuideDone = false
+            guideAppearancePending = false
+            guideStep = 0
+        }
+    }
+    LaunchedEffect(captureActive) {
+        if (captureActive && guideStep != null) {
+            settings.homeGuideDone = true
+            guideStep = null
+            guideAppearancePending = false
+        }
     }
     val toggleFloat: (Boolean) -> Unit = { on ->
         floatEnabled = on
@@ -258,7 +293,13 @@ fun HomeScreen(
 
     if (showAppearance) {
         ModalBottomSheet(
-            onDismissRequest = { showAppearance = false },
+            onDismissRequest = {
+                showAppearance = false
+                if (guideAppearancePending) {
+                    guideAppearancePending = false
+                    guideStep = 1
+                }
+            },
             containerColor = MaterialTheme.colorScheme.surface,
             dragHandle = {
                 Box(
@@ -414,6 +455,13 @@ fun HomeScreen(
     }
     val elapsedBase = lastSession.firstOrNull()?.startedAt
 
+    val showGuide = guideStep != null && !showAppearance && !captureActive
+    BackHandler(enabled = showGuide) {
+        settings.homeGuideDone = true
+        guideStep = null
+        guideAppearancePending = false
+    }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { AppTabBar(Screen.Home) { nav.toTab(it) } },
@@ -441,6 +489,7 @@ fun HomeScreen(
                 onAvatar = { showAppearance = true },
                 onAccount = { showAccountSheet = true },
                 onBell = { nav.go(Screen.Pending) },
+                onThemeBounds = { themeBounds = it },
             )
             Spacer(Modifier.height(12.dp))
 
@@ -460,6 +509,7 @@ fun HomeScreen(
                     onPickFeatured = { pickerTarget = "featured" },
                     phase = ambientPhase,
                     onStart = startCapture,
+                    onStartBounds = { startBounds = it },
                     onStop = { CaptureService.stop(context) },
                     onTogglePause = {
                         val next = !ServiceLocator.controller.paused
@@ -494,6 +544,7 @@ fun HomeScreen(
                     active = captureActive,
                     paused = isPaused,
                     onStart = startCapture,
+                    onStartBounds = { startBounds = it },
                     onStop = { CaptureService.stop(context) },
                     onTogglePause = {
                         val next = !ServiceLocator.controller.paused
@@ -564,6 +615,186 @@ fun HomeScreen(
             onClick = { toggleFloat(!floatEnabled) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp),
         )
+        }
+    }
+        if (showGuide) {
+            HomeGuideOverlay(
+                step = guideStep ?: 0,
+                themeBounds = themeBounds,
+                startBounds = startBounds,
+                onPrimary = {
+                    if (guideStep == 0) {
+                        guideAppearancePending = true
+                        showAppearance = true
+                    } else {
+                        settings.homeGuideDone = true
+                        guideStep = null
+                        guideAppearancePending = false
+                        startCapture()
+                    }
+                },
+                onSecondary = {
+                    if (guideStep == 0) {
+                        guideAppearancePending = false
+                        guideStep = 1
+                    } else {
+                        settings.homeGuideDone = true
+                        guideStep = null
+                        guideAppearancePending = false
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeGuideOverlay(
+    step: Int,
+    themeBounds: Rect?,
+    startBounds: Rect?,
+    onPrimary: () -> Unit,
+    onSecondary: () -> Unit,
+) {
+    val tokens = LocalDiaryTokens.current
+    val accent = LocalThemeAccent.current
+    val density = LocalDensity.current
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    val target = if (step == 0) themeBounds else startBounds
+    val localRect = target?.let {
+        Rect(
+            left = it.left - overlayOrigin.x,
+            top = it.top - overlayOrigin.y,
+            right = it.right - overlayOrigin.x,
+            bottom = it.bottom - overlayOrigin.y,
+        )
+    }
+    val topDp = localRect?.let {
+        with(density) { (it.bottom + 10.dp.toPx()).toDp() }
+    } ?: 132.dp
+    val title = if (step == 0) "先选一个喜欢的风格" else "第一次记录，从这里开始"
+    val text = if (step == 0) {
+        "点右上角「${accent.label}」就能打开外观：两种界面样式 + 7 套主题，实时切换。"
+    } else {
+        "点「开始记录」后，系统会弹出本次录屏确认；允许后切到游戏就会自动记入日记。"
+    }
+    val primaryLabel = if (step == 0) "试试外观" else "立即开始"
+    val secondaryLabel = if (step == 0) "稍后" else "知道了"
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { overlayOrigin = it.boundsInRoot().topLeft },
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(step) { detectTapGestures { } },
+        ) {
+            val scrim = Color.Black.copy(alpha = 0.46f)
+            val rect = localRect
+            if (rect == null) {
+                drawRect(scrim)
+            } else {
+                val padPx = 6.dp.toPx()
+                val left = (rect.left - padPx).coerceAtLeast(0f)
+                val top = (rect.top - padPx).coerceAtLeast(0f)
+                val right = (rect.right + padPx).coerceAtMost(size.width)
+                val bottom = (rect.bottom + padPx).coerceAtMost(size.height)
+                drawRect(scrim, Offset(0f, 0f), Size(size.width, top))
+                drawRect(scrim, Offset(0f, bottom), Size(size.width, (size.height - bottom).coerceAtLeast(0f)))
+                drawRect(scrim, Offset(0f, top), Size(left, (bottom - top).coerceAtLeast(0f)))
+                drawRect(scrim, Offset(right, top), Size((size.width - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
+                drawRoundRect(
+                    color = tokens.primary,
+                    topLeft = Offset(left, top),
+                    size = Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                    style = Stroke(width = 2.5.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = tokens.primary.copy(alpha = 0.22f),
+                    topLeft = Offset(left - 3.dp.toPx(), top - 3.dp.toPx()),
+                    size = Size((right - left + 6.dp.toPx()).coerceAtLeast(0f), (bottom - top + 6.dp.toPx()).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(19.dp.toPx()),
+                    style = Stroke(width = 4.dp.toPx()),
+                )
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = topDp)
+                .padding(horizontal = 14.dp),
+            contentAlignment = if (step == 0) Alignment.TopEnd else Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier
+                    .width(292.dp)
+                    .shadow(12.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.20f))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(tokens.surface)
+                    .border(1.dp, tokens.primary.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                    .padding(15.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Sparkle, null, Modifier.size(12.dp), tint = tokens.primary)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "首页导览 · ${step + 1} / 2",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = tokens.primary,
+                        letterSpacing = 0.3.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    title,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = tokens.titleFont,
+                    color = tokens.ink,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(text, fontSize = 11.sp, lineHeight = 17.sp, color = tokens.muted)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .pressClickable(pressedScale = 0.97f, onClick = onPrimary)
+                            .clip(buttonShape())
+                            .background(tokens.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            primaryLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = tokens.onPrimary,
+                        )
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Box(
+                        Modifier
+                            .height(38.dp)
+                            .pressClickable(pressedScale = 0.95f, onClick = onSecondary)
+                            .clip(buttonShape())
+                            .background(tokens.surface2)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            secondaryLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.muted,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -642,6 +873,7 @@ private fun HomeHeader(
     onAvatar: () -> Unit,
     onAccount: () -> Unit,
     onBell: () -> Unit,
+    onThemeBounds: (Rect) -> Unit,
 ) {
     val tokens = LocalDiaryTokens.current
     val markShape = if (style == UiStyle.BENTO) CircleShape else RoundedCornerShape(12.dp, 12.dp, 12.dp, 4.dp)
@@ -716,6 +948,7 @@ private fun HomeHeader(
             Spacer(Modifier.width(6.dp))
             Row(
                 Modifier
+                    .onGloballyPositioned { onThemeBounds(it.boundsInRoot()) }
                     .pressClickable(pressedScale = 0.94f, onClick = onAvatar)
                     .clip(pillShape())
                     .background(tokens.surface)
@@ -776,6 +1009,7 @@ private fun BentoHero(
     onPickFeatured: () -> Unit,
     phase: Float,
     onStart: () -> Unit,
+    onStartBounds: (Rect) -> Unit,
     onStop: () -> Unit,
     onTogglePause: () -> Unit,
     onToggleAutoPause: () -> Unit,
@@ -1030,6 +1264,7 @@ private fun BentoHero(
             } else {
                 Box(
                     Modifier
+                        .onGloballyPositioned { onStartBounds(it.boundsInRoot()) }
                         .fillMaxWidth()
                         .height(42.dp)
                         .pressClickable(pressedScale = 0.97f, onClick = onStart)
@@ -1479,6 +1714,7 @@ private fun PlanetControls(
     active: Boolean,
     paused: Boolean,
     onStart: () -> Unit,
+    onStartBounds: (Rect) -> Unit,
     onStop: () -> Unit,
     onTogglePause: () -> Unit,
 ) {
@@ -1486,6 +1722,7 @@ private fun PlanetControls(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
+                .onGloballyPositioned { onStartBounds(it.boundsInRoot()) }
                 .weight(1f)
                 .height(44.dp)
                 .pressClickable(pressedScale = 0.97f, onClick = if (active) onStop else onStart)

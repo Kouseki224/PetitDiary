@@ -110,6 +110,7 @@ fun SettingsScreen(
     onModeChange: (ThemeMode) -> Unit,
     onStyleChange: (UiStyle) -> Unit,
     onAccentChange: (ThemeAccent) -> Unit,
+    onReplayOnboarding: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -939,6 +940,28 @@ fun SettingsScreen(
                     "查看",
                     chevron = true,
                 ) { showLegal = true }
+            }
+
+            GroupTitle("使用指引", "GUIDE")
+            GroupCard {
+                SettingRow(
+                    AppIcons.Book,
+                    "首次启动引导",
+                    "重新查看欢迎、权限与体验设置",
+                    "重新查看",
+                    chevron = true,
+                ) { onReplayOnboarding() }
+                SettingRow(
+                    AppIcons.Sparkle,
+                    "首页导览",
+                    "重播主题入口与开始记录提示",
+                    "重播",
+                    chevron = true,
+                ) {
+                    settings.homeGuideDone = false
+                    ServiceLocator.requestHomeGuideReplay()
+                    nav.toTab(Screen.Home)
+                }
             }
 
             Text(

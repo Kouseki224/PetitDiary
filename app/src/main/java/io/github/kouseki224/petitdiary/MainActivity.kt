@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,6 +60,7 @@ import io.github.kouseki224.petitdiary.ui.PendingScreen
 import io.github.kouseki224.petitdiary.ui.SampleTestScreen
 import io.github.kouseki224.petitdiary.ui.SessionDetailScreen
 import io.github.kouseki224.petitdiary.ui.SettingsScreen
+import io.github.kouseki224.petitdiary.ui.onboarding.OnboardingFlow
 import io.github.kouseki224.petitdiary.ui.StatsScreen
 import io.github.kouseki224.petitdiary.ui.theme.DiaryTheme
 import io.github.kouseki224.petitdiary.ui.theme.ThemeAccent
@@ -88,8 +90,32 @@ class MainActivity : ComponentActivity() {
         applyTaskDescription()
         enableEdgeToEdge()
         setContent {
+            var onboardingActive by rememberSaveable { mutableStateOf(!ServiceLocator.settings.onboardingDone) }
+            var onboardingReplay by rememberSaveable { mutableStateOf(false) }
+            val nav = remember { AppNav() }
+            val finishOnboarding: (Boolean) -> Unit = { runHomeGuide ->
+                val settings = ServiceLocator.settings
+                settings.onboardingDone = true
+                settings.notificationPromptHandled = true
+                if (!onboardingReplay) {
+                    settings.homeGuideDone = !runHomeGuide
+                }
+                onboardingReplay = false
+                onboardingActive = false
+                ServiceLocator.setOnboardingShowing(false)
+                syncFloatState()
+                syncQuickControls()
+            }
+            LaunchedEffect(onboardingActive) {
+                ServiceLocator.setOnboardingShowing(onboardingActive)
+                if (!onboardingActive) {
+                    syncFloatState()
+                    syncQuickControls()
+                }
+            }
             var announcementPopup by remember { mutableStateOf<Announcement?>(null) }
             LaunchedEffect(Unit) {
+                if (!ServiceLocator.settings.onboardingDone) return@LaunchedEffect
                 val result = AnnouncementRepository.load(this@MainActivity)
                 val candidate = result.items.firstOrNull {
                     it.popup && !AnnouncementRepository.isPopupAcked(this@MainActivity, it)
@@ -135,16 +161,33 @@ class MainActivity : ComponentActivity() {
             DiaryTheme(themeMode, uiStyle, themeAccent) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.fillMaxSize()) {
-                        AppRoot(onThemeChange = updateTheme, onStyleChange = updateStyle, onAccentChange = updateAccent)
-                        announcementPopup?.let { item ->
-                            AnnouncementPopupDialog(
-                                item = item,
-                                onDismiss = {
-                                    AnnouncementRepository.markRead(this@MainActivity, item)
-                                    AnnouncementRepository.markPopupAcked(this@MainActivity, item)
-                                    announcementPopup = null
-                                },
+                        if (onboardingActive) {
+                            OnboardingFlow(
+                                replay = onboardingReplay,
+                                onExit = finishOnboarding,
                             )
+                        } else {
+                            AppRoot(
+                                nav = nav,
+                                onReplayOnboarding = {
+                                    ServiceLocator.setOnboardingShowing(true)
+                                    onboardingReplay = true
+                                    onboardingActive = true
+                                },
+                                onThemeChange = updateTheme,
+                                onStyleChange = updateStyle,
+                                onAccentChange = updateAccent,
+                            )
+                            announcementPopup?.let { item ->
+                                AnnouncementPopupDialog(
+                                    item = item,
+                                    onDismiss = {
+                                        AnnouncementRepository.markRead(this@MainActivity, item)
+                                        AnnouncementRepository.markPopupAcked(this@MainActivity, item)
+                                        announcementPopup = null
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -165,6 +208,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncQuickControls() {
+        if (!ServiceLocator.settings.onboardingDone) return
         val enabled = ServiceLocator.settings.quickControlsEnabled &&
             io.github.kouseki224.petitdiary.capture.QuickControlService.canNotify(this)
         io.github.kouseki224.petitdiary.capture.QuickControlService.sync(this, enabled)
@@ -179,6 +223,8 @@ class MainActivity : ComponentActivity() {
             io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(this, false)
             return
         }
+        // 引导进行中只记录开关，返回首页后再真正显示悬浮窗，避免挡住引导内容
+        if (ServiceLocator.onboardingShowing) return
         io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(this, true)
     }
 
@@ -224,11 +270,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot(
+    nav: AppNav,
+    onReplayOnboarding: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onStyleChange: (UiStyle) -> Unit,
     onAccentChange: (ThemeAccent) -> Unit,
 ) {
-    val nav = remember { AppNav() }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     val notificationPermission = rememberLauncherForActivityResult(
@@ -273,11 +320,13 @@ private fun AppRoot(
         }
     }
 
-    // 常驻通知栏默认开启：首次进入应用时申请通知权限，授权后同步启动快捷控制服务
+    // 旧版用户升级后首次进入时补一次通知权限申请；新用户已完成引导，不再重复弹
     LaunchedEffect(Unit) {
-        if (ServiceLocator.settings.quickControlsEnabled && Build.VERSION.SDK_INT >= 33 &&
+        val settings = ServiceLocator.settings
+        if (!settings.notificationPromptHandled && settings.quickControlsEnabled && Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            settings.notificationPromptHandled = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -395,6 +444,7 @@ private fun AppRoot(
     }
     TabHost(
         nav = nav,
+        onReplayOnboarding = onReplayOnboarding,
         onThemeChange = onThemeChange,
         onStyleChange = onStyleChange,
         onAccentChange = onAccentChange,
@@ -405,6 +455,7 @@ private fun AppRoot(
 @Composable
 private fun TabHost(
     nav: AppNav,
+    onReplayOnboarding: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onStyleChange: (UiStyle) -> Unit,
     onAccentChange: (ThemeAccent) -> Unit,
@@ -412,7 +463,11 @@ private fun TabHost(
 ) {
     val screen = nav.current
     val rootTabs = remember { listOf(Screen.Home, Screen.History, Screen.Stats, Screen.Atlas, Screen.Settings) }
-    val visited = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val visited = remember {
+        mutableStateListOf<Screen>().also { list ->
+            if (screen in rootTabs) list.add(screen) else list.add(Screen.Home)
+        }
+    }
     LaunchedEffect(screen) {
         if (screen in rootTabs && screen !in visited) visited.add(screen)
     }
@@ -452,7 +507,7 @@ private fun TabHost(
                             Screen.History -> HistoryScreen(nav)
                             Screen.Stats -> StatsScreen(nav)
                             Screen.Atlas -> BackpackScreen(nav)
-                            Screen.Settings -> SettingsScreen(nav, onThemeChange, onStyleChange, onAccentChange)
+                            Screen.Settings -> SettingsScreen(nav, onThemeChange, onStyleChange, onAccentChange, onReplayOnboarding)
                             else -> {}
                         }
                     }

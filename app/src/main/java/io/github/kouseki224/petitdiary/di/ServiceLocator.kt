@@ -33,6 +33,9 @@ object ServiceLocator {
     private val floatConfigTick = MutableStateFlow(0)
     val floatConfigTickFlow: StateFlow<Int> = floatConfigTick
 
+    private val homeGuideReplayTick = MutableStateFlow(0)
+    val homeGuideReplayTickFlow: StateFlow<Int> = homeGuideReplayTick
+
     internal fun setCaptureActive(active: Boolean) {
         captureActiveFlow.value = active
     }
@@ -42,6 +45,13 @@ object ServiceLocator {
 
     fun setAppInMultiWindow(value: Boolean) {
         appInMultiWindow = value
+    }
+
+    @Volatile var onboardingShowing: Boolean = false
+        private set
+
+    fun setOnboardingShowing(showing: Boolean) {
+        onboardingShowing = showing
     }
 
     fun setFloatVisible(visible: Boolean) {
@@ -54,6 +64,10 @@ object ServiceLocator {
 
     fun notifyFloatConfigChanged() {
         floatConfigTick.value += 1
+    }
+
+    fun requestHomeGuideReplay() {
+        homeGuideReplayTick.value += 1
     }
 
     fun init(application: Application) {

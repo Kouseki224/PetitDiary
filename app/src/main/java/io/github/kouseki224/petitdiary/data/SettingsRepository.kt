@@ -8,6 +8,27 @@ class SettingsRepository private constructor(context: Context) {
         context.getSharedPreferences("petitdiary-settings", Context.MODE_PRIVATE)
 
     init {
+        // 首次引入引导标记：在写入任何默认值前区分新安装与旧版本用户，避免旧用户升级后被重复引导
+        if (sp.getInt(KEY_ONBOARDING_VERSION, 0) < ONBOARDING_VERSION) {
+            val legacyUser = sp.contains(KEY_REGION_VERSION) || sp.contains(KEY_THEME) ||
+                sp.contains(KEY_ACCENT) || sp.contains(KEY_UI_STYLE) || sp.contains(KEY_AUTO_UID_DETECT) ||
+                sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED) || sp.contains(KEY_FLOAT_ENABLED) ||
+                sp.contains(KEY_FPS) || sp.contains(KEY_QUICK_CONTROLS_ENABLED)
+            val editor = sp.edit().putInt(KEY_ONBOARDING_VERSION, ONBOARDING_VERSION)
+            if (legacyUser) {
+                if (!sp.contains(KEY_ONBOARDING_DONE)) editor.putBoolean(KEY_ONBOARDING_DONE, true)
+                if (!sp.contains(KEY_HOME_GUIDE_DONE)) editor.putBoolean(KEY_HOME_GUIDE_DONE, true)
+                // 旧版自动识别账号与焕彩截图默认值分别是开启/关闭，升级时保持原状态
+                if (!sp.contains(KEY_AUTO_UID_DETECT)) editor.putBoolean(KEY_AUTO_UID_DETECT, true)
+                if (!sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED)) editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, false)
+            } else {
+                editor.putBoolean(KEY_ONBOARDING_DONE, false)
+                editor.putBoolean(KEY_HOME_GUIDE_DONE, false)
+                editor.putBoolean(KEY_AUTO_UID_DETECT, false)
+                editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, true)
+            }
+            editor.apply()
+        }
         // 按实机截图重设默认识别区域，并重置可能挡住弹窗的忽略顶部比例（旧校准值会随新区域失配）
         if (sp.getInt(KEY_REGION_VERSION, 0) < REGION_VERSION) {
             sp.edit()
@@ -83,7 +104,7 @@ class SettingsRepository private constructor(context: Context) {
         get() = sp.getBoolean(KEY_FLOAT_ENABLED, false)
         set(value) = sp.edit().putBoolean(KEY_FLOAT_ENABLED, value).apply()
 
-    // 开始记录自动显示悬浮窗、停止记录自动隐藏
+    // 开始记录自动显示悬浮窗；停止后保留悬浮窗便于快速再次开始
     var floatAutoFollowCapture: Boolean
         get() = sp.getBoolean(KEY_FLOAT_AUTO_FOLLOW, true)
         set(value) = sp.edit().putBoolean(KEY_FLOAT_AUTO_FOLLOW, value).apply()
@@ -114,8 +135,22 @@ class SettingsRepository private constructor(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_RADIANT_NOTIFY_ENABLED, value).apply()
 
     var radiantScreenshotEnabled: Boolean
-        get() = sp.getBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, false)
+        get() = sp.getBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, true)
         set(value) = sp.edit().putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, value).apply()
+
+    // 首次启动引导与首页导览：老用户升级后默认均视为完成
+    var onboardingDone: Boolean
+        get() = sp.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = sp.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    var homeGuideDone: Boolean
+        get() = sp.getBoolean(KEY_HOME_GUIDE_DONE, false)
+        set(value) = sp.edit().putBoolean(KEY_HOME_GUIDE_DONE, value).apply()
+
+    // 旧版首次进入时的通知权限自动申请只提示一次；完成引导后不再重复弹
+    var notificationPromptHandled: Boolean
+        get() = sp.getBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, false)
+        set(value) = sp.edit().putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, value).apply()
 
     var debugMode: Boolean
         get() = sp.getBoolean(KEY_DEBUG_MODE, false)
@@ -125,9 +160,9 @@ class SettingsRepository private constructor(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_PAUSE, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_PAUSE, value).apply()
 
-    // 自动识别右下角 UID 并切换账号档案；关闭后不扫描 UID，可手动维护和切换档案
+    // 自动识别右下角 UID 并切换账号档案；新用户默认关闭，填写 UID 时优先手动创建档案
     var autoUidDetect: Boolean
-        get() = sp.getBoolean(KEY_AUTO_UID_DETECT, true)
+        get() = sp.getBoolean(KEY_AUTO_UID_DETECT, false)
         set(value) = sp.edit().putBoolean(KEY_AUTO_UID_DETECT, value).apply()
 
     var nicknameBlacklist: Set<String>
@@ -233,6 +268,11 @@ class SettingsRepository private constructor(context: Context) {
         // 默认裁剪区域（按实机截图：左中下方收获弹窗带，避开左上方备忘录与右侧场景干扰）
         val DEFAULT_REGION = RegionRect(0.005f, 0.48f, 0.26f, 0.72f)
         private const val REGION_VERSION = 3
+        private const val ONBOARDING_VERSION = 1
+        private const val KEY_ONBOARDING_VERSION = "onboarding_version"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_HOME_GUIDE_DONE = "home_guide_done"
+        private const val KEY_NOTIFICATION_PROMPT_HANDLED = "notification_prompt_handled"
         private const val KEY_REGION_VERSION = "region_version"
         private const val KEY_LEFT = "region_left"
         private const val KEY_TOP = "region_top"

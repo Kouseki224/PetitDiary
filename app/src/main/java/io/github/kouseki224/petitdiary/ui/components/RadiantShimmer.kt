@@ -12,8 +12,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -70,6 +74,33 @@ private fun alternateEase(clock: Float, offset: Float): Float {
     return CSS_EASE_IN_OUT.transform(forward)
 }
 
+private val LocalRadiantShimmerPhase = compositionLocalOf<State<Float>?> { null }
+
+// 一组同位焕彩卡片共享一个流光时钟，避免每张卡片各自建立无限动画；不可见时定格为静态
+@Composable
+fun RadiantShimmerHost(content: @Composable () -> Unit) {
+    val tabVisible = LocalTabVisible.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val visible = tabVisible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val phase: State<Float> = if (visible) {
+        val transition = rememberInfiniteTransition(label = "radiantShimmerHost")
+        val raw = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = SHEEN_PERIOD_MS * 2, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "radiantShimmerPhase",
+        )
+        remember(raw) { derivedStateOf { quantizeClock(raw.value, SHEEN_PERIOD_MS * 2) } }
+    } else {
+        remember { mutableFloatStateOf(0.16f) }
+    }
+    CompositionLocalProvider(LocalRadiantShimmerPhase provides phase, content = content)
+}
+
 // 焕彩卡片流光 A+C 星砂珠光：暖冷双珠光呼吸作底 + 轻微珠光 + 星芒/微点错峰闪烁，只画在可见焕彩卡片
 @Composable
 fun RadiantShimmerOverlay(
@@ -79,12 +110,21 @@ fun RadiantShimmerOverlay(
     compact: Boolean = false,
 ) {
     if (!active) return
+    val tokens = LocalDiaryTokens.current
+    val dark = tokens.dark
+    val sharedPhase = LocalRadiantShimmerPhase.current
+    if (sharedPhase != null) {
+        Canvas(modifier) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
+            val clock = sharedPhase.value
+            drawRadiantStardustGlow(clock, clock, dark, strength, compact)
+        }
+        return
+    }
     val tabVisible = LocalTabVisible.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     if (!tabVisible || !lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
-    val tokens = LocalDiaryTokens.current
-    val dark = tokens.dark
     val transition = rememberInfiniteTransition(label = "radiantShimmer")
     // 预览：珠光呼吸 6.2s alternate（往返 12.4s），柔光带 6.4s alternate（往返 12.8s）
     val glowAnim = transition.animateFloat(
