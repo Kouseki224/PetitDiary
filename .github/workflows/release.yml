@@ -6,15 +6,18 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -60,7 +63,12 @@ jobs:
           test -f "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
-          "$APKSIGNER" verify --print-certs "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
+          EXPECTED_CERT_SHA256="39df9f723695414423479650c99c4f464b287d91cb528af704001ab305212188"
+          if ! grep -qi "$EXPECTED_CERT_SHA256" "$RUNNER_TEMP/apk-certs.txt"; then
+            echo "::error::Release APK certificate does not match expected PetitDiary release certificate"
+            exit 1
+          fi
           BADGING="$("$AAPT2" dump badging "$APK")"
           VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")"
           VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")"
@@ -73,6 +81,24 @@ jobs:
           mkdir -p release-assets
           OUT="PetitDiary-${VERSION_NAME}-arm64-v8a.apk"
           cp "$APK" "release-assets/$OUT"
+          MAX_PREV_VERSION_CODE=0
+          for tag in $(git tag --list 'v*'); do
+            if [ "${tag}" = "${GITHUB_REF_NAME}" ]; then
+              continue
+            fi
+            PREV_CODE="$(git show "${tag}:app/build.gradle.kts" 2>/dev/null | sed -n 's/.*toIntOrNull() ?: \([0-9][0-9]*\).*/\1/p' | head -n 1)"
+            if [ -z "${PREV_CODE}" ]; then
+              echo "::error::Cannot parse versionCode from existing release tag ${tag}"
+              exit 1
+            fi
+            if [ "${PREV_CODE}" -gt "${MAX_PREV_VERSION_CODE}" ]; then
+              MAX_PREV_VERSION_CODE="${PREV_CODE}"
+            fi
+          done
+          if [ "${VERSION_CODE}" -le "${MAX_PREV_VERSION_CODE}" ]; then
+            echo "::error::versionCode ${VERSION_CODE} must be greater than existing release tags (max ${MAX_PREV_VERSION_CODE})"
+            exit 1
+          fi
           COMMIT="$(git rev-parse --short=7 HEAD)"
           PREVIOUS_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
           python3 scripts/make_release_body.py \
