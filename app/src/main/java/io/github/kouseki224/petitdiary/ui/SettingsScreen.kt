@@ -107,6 +107,7 @@ import io.github.kouseki224.petitdiary.ui.theme.tileShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -187,6 +188,22 @@ fun SettingsScreen(
     LaunchedEffect(lifecycleState) {
         if (lifecycleState == androidx.lifecycle.Lifecycle.State.RESUMED) {
             autoSelfNick = settings.autoSelfNickname
+        }
+    }
+    LaunchedEffect(activeAccount, profileVersion, pendingImport != null, importBusy) {
+        val pending = pendingImport ?: return@LaunchedEffect
+        if (importBusy) return@LaunchedEffect
+        val currentActive = accounts.activeAccount
+        val sourceProfile = pending.preview.sourceUid
+            .takeIf { it.isNotBlank() }
+            ?.let { accounts.profileHashForUid(it) }
+            ?.let { accounts.accountDisplay(it) }
+        if (pending.targetHash != currentActive || pending.sourceProfile?.hash != sourceProfile?.hash) {
+            pendingImport = pending.copy(
+                targetHash = currentActive,
+                targetDisplay = accounts.accountDisplay(currentActive),
+                sourceProfile = sourceProfile,
+            )
         }
     }
 
@@ -340,59 +357,88 @@ fun SettingsScreen(
             importError = "正在记录中，请先停止记录再新建或切换档案"
             return
         }
+        if (!recordImportInFlight.compareAndSet(false, true)) {
+            importError = "已有导入正在进行，请稍候"
+            return
+        }
         importBusy = true
         importError = null
-        scope.launch {
+        val appContext = context.applicationContext
+        ServiceLocator.appScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
+                    catalog.awaitReady()
                     val existingSource = if (switchToSource) accounts.profileHashForUid(sourceUid) else null
                     val targetHash = if (switchToSource) {
                         existingSource ?: accounts.hashOf(sourceUid)
                     } else {
                         pending.targetHash
                     }
-                    val imported = harvest.importJson(pending.json, catalog.catalogVersion, targetHash)
-                    if (switchToSource) {
-                        if (existingSource == null) {
-                            val previous = accounts.activeAccount
-                            if (previous == AccountUidReader.DEFAULT_ACCOUNT) {
+                    var createdProfile = false
+                    if (switchToSource && existingSource == null) {
+                        val previous = accounts.activeAccount
+                        accounts.remember(targetHash)
+                        accounts.setUid(targetHash, sourceUid)
+                        if (previous == AccountUidReader.DEFAULT_ACCOUNT) {
+                            try {
                                 harvest.claimDefaultAccount(targetHash)
-                                accounts.claimDefaultProfile(targetHash, sourceUid)
-                                RadiantSupport.reassignShotsAccount(context, AccountUidReader.DEFAULT_ACCOUNT, targetHash)
-                            } else {
-                                accounts.remember(targetHash)
-                                accounts.setUid(targetHash, sourceUid)
+                            } catch (t: Throwable) {
+                                runCatching { accounts.removeProfile(targetHash) }
+                                throw t
                             }
+                            try {
+                                accounts.claimDefaultProfile(targetHash, sourceUid)
+                                RadiantSupport.reassignShotsAccount(appContext, AccountUidReader.DEFAULT_ACCOUNT, targetHash)
+                            } finally {
+                                accounts.setActive(targetHash)
+                            }
+                        } else {
+                            createdProfile = true
                         }
-                        accounts.setActive(targetHash)
                     }
-                    ImportOutcome(targetHash, imported, switched = switchToSource)
+                    try {
+                        val imported = harvest.importJson(pending.json, catalog.catalogVersion, targetHash)
+                        if (switchToSource && accounts.activeAccount != targetHash) {
+                            accounts.setActive(targetHash)
+                        }
+                        ImportOutcome(targetHash, imported, switched = switchToSource)
+                    } catch (t: Throwable) {
+                        if (createdProfile) {
+                            runCatching { accounts.removeProfile(targetHash) }
+                        }
+                        throw t
+                    }
                 }
             }
-            importBusy = false
-            result.onSuccess { outcome ->
-                pendingImport = null
-                importError = null
-                val skip = if (outcome.result.eventsSkipped > 0) "，跳过重复 ${outcome.result.eventsSkipped} 条" else ""
-                if (outcome.switched) {
-                    accountVersion++
-                    val disabledAuto = turnOffAutoUidForManual()
-                    val targetName = accounts.accountDisplay(outcome.targetHash).name
-                    Toast.makeText(
-                        context,
-                        "已导入并切换到档案「$targetName」：新增 ${outcome.result.sessionsAdded} 场 / ${outcome.result.eventsAdded} 条记录$skip" +
-                            if (disabledAuto) "，自动识别账号已关闭" else "",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        context,
-                        "导入完成：新增 ${outcome.result.sessionsAdded} 场 / ${outcome.result.eventsAdded} 条记录$skip",
-                        Toast.LENGTH_LONG,
-                    ).show()
+            withContext(Dispatchers.Main.immediate) {
+                recordImportInFlight.set(false)
+                importBusy = false
+                result.onSuccess { outcome ->
+                    pendingImport = null
+                    importError = null
+                    val skip = if (outcome.result.eventsSkipped > 0) "，跳过重复 ${outcome.result.eventsSkipped} 条" else ""
+                    if (outcome.switched) {
+                        accountVersion++
+                        val disabledAuto = turnOffAutoUidForManual()
+                        val targetName = accounts.accountDisplay(outcome.targetHash).name
+                        Toast.makeText(
+                            appContext,
+                            "已导入并切换到档案「$targetName」：新增 ${outcome.result.sessionsAdded} 场 / ${outcome.result.eventsAdded} 条记录$skip" +
+                                if (disabledAuto) "，自动识别账号已关闭" else "",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            appContext,
+                            "导入完成：新增 ${outcome.result.sessionsAdded} 场 / ${outcome.result.eventsAdded} 条记录$skip",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }.onFailure { e ->
+                    val message = e.message ?: "请重试"
+                    importError = "导入失败：$message"
+                    Toast.makeText(appContext, "导入失败：$message", Toast.LENGTH_LONG).show()
                 }
-            }.onFailure { e ->
-                importError = "导入失败：${e.message ?: "请重试"}"
             }
         }
     }
@@ -1285,6 +1331,7 @@ fun SettingsScreen(
                         "· 屏幕画面只在本机识别，不会上传\n" +
                         "· 开启「焕彩截图」会自动保存整屏画面到相册；手动选择截图或保存分享图也会写入相册\n" +
                         "· 账号 UID 与昵称仅保存在本机用于档案展示，不上传；导出 JSON 会携带来源 UID 与识别证据，分享前请自查\n" +
+                        "· 导入前会展示来源 UID、导出时间、记录数量与目标档案，确认后才写入；来源 UID 不一致时可新建/切换来源档案或仍导入当前档案\n" +
                         "· 启动/刷新公告与手动点击检查更新时会访问 GitHub，不携带账号信息\n" +
                         "· 识别记录和统计只保存在本机\n" +
                         "· 请遵守游戏官方用户协议，勿用于商业用途",
@@ -1371,6 +1418,8 @@ private data class ImportOutcome(
     val result: RecordImportResult,
     val switched: Boolean,
 )
+
+private val recordImportInFlight = AtomicBoolean(false)
 
 private fun pct(v: Float) = "%.0f%%".format(v * 100)
 

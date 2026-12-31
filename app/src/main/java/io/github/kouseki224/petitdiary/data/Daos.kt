@@ -73,8 +73,8 @@ interface EventDao {
     @Update
     suspend fun update(event: HarvestEventEntity)
 
-    @Query("SELECT id FROM events")
-    suspend fun allIds(): List<String>
+    @Query("SELECT id, accountHash, status FROM events")
+    suspend fun allIdStates(): List<EventIdState>
 
     @Query("SELECT * FROM events WHERE id = :id")
     suspend fun byId(id: String): HarvestEventEntity?
@@ -169,6 +169,12 @@ interface EventDao {
     @Query("DELETE FROM revisions WHERE eventId NOT IN (SELECT id FROM events)")
     suspend fun deleteOrphanRevisions(): Int
 }
+
+data class EventIdState(
+    val id: String,
+    val accountHash: String,
+    val status: String,
+)
 
 data class CategoryCount(val k: String?, val n: Int)
 

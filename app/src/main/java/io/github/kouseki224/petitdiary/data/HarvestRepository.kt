@@ -38,6 +38,11 @@ fun importOwnerRelation(sourceUid: String, targetUid: String): ImportOwnerRelati
     return if (source == targetUid.trim()) ImportOwnerRelation.MATCH else ImportOwnerRelation.MISMATCH
 }
 
+private fun JSONObject.cleanString(key: String, fallback: String = ""): String {
+    val raw = opt(key) ?: return fallback
+    return if (raw == JSONObject.NULL) fallback else raw.toString()
+}
+
 data class SpeciesBagStat(
     val total: Int,
     val radiant: Int,
@@ -423,13 +428,13 @@ class HarvestRepository private constructor(context: Context) {
         val sessionsArr = root.optJSONArray("sessions") ?: JSONArray()
         val eventsArr = root.optJSONArray("events")
             ?: throw IllegalArgumentException("不是收获记录 JSON：缺少 events 字段")
-        val sourceUid = root.optString("sourceUid", "").trim()
+        val sourceUid = root.cleanString("sourceUid").trim()
             .takeIf { AccountUidReader.isValidUid(it) }
             .orEmpty()
         return RecordImportPreview(
             sourceUid = sourceUid,
             exportedAt = root.optLong("exportedAt", 0L),
-            catalogVersion = root.optString("catalogVersion", "").trim(),
+            catalogVersion = root.cleanString("catalogVersion").trim(),
             sessions = sessionsArr.length(),
             events = eventsArr.length(),
         )
@@ -437,8 +442,9 @@ class HarvestRepository private constructor(context: Context) {
 
     suspend fun exportJson(catalogVersion: String): String {
         val sourceAccount = accountHash
-        val sessions = sessionDao.allSessions(sourceAccount)
-        val events = eventDao.allForExport(sourceAccount)
+        val (sessions, events) = db.withTransaction {
+            sessionDao.allSessions(sourceAccount) to eventDao.allForExport(sourceAccount)
+        }
         val sourceUid = ServiceLocator.accounts.uidOf(sourceAccount).trim()
             .takeIf { AccountUidReader.isValidUid(it) }
         val root = JSONObject()
@@ -480,9 +486,9 @@ class HarvestRepository private constructor(context: Context) {
                 val started = o.optLong("startedAt", 0L)
                 if (started <= 0L) continue
                 val ended = if (o.has("endedAt") && !o.isNull("endedAt")) o.optLong("endedAt", started) else null
-                val rawStatus = o.optString("status", "finished").ifBlank { "finished" }
+                val rawStatus = o.cleanString("status", "finished").ifBlank { "finished" }
                 val status = if (rawStatus == "active") "finished" else rawStatus
-                val interruptions = o.optString("interruptionRanges", "[]").ifBlank { "[]" }
+                val interruptions = o.cleanString("interruptionRanges", "[]").ifBlank { "[]" }
                 val match = existingSessions.firstOrNull {
                     it.startedAt == started && it.endedAt == ended && it.status == status && it.interruptionRanges == interruptions
                 }
@@ -514,21 +520,24 @@ class HarvestRepository private constructor(context: Context) {
                 }
                 if (oldId >= 0L) sessionMap[oldId] = localId
             }
-            val existingEventIds = eventDao.allIds().toMutableSet()
+            val existingEventStates = eventDao.allIdStates().associateBy { it.id }.toMutableMap()
             for (i in 0 until eventsArr.length()) {
                 val o = eventsArr.optJSONObject(i) ?: continue
-                val id = o.optString("id", "").ifBlank { UUID.randomUUID().toString() }
-                if (id in existingEventIds) {
+                val id = o.cleanString("id").ifBlank { UUID.randomUUID().toString() }
+                val existingState = existingEventStates[id]
+                if (existingState != null &&
+                    (existingState.accountHash != targetAccount || existingState.status != EventStatus.DELETED)
+                ) {
                     eventsSkipped++
                     continue
                 }
-                val name = o.optString("nameSnapshot", "").trim()
+                val name = o.cleanString("nameSnapshot").trim()
                 if (name.isEmpty()) {
                     eventsSkipped++
                     continue
                 }
-                val rawCategory = o.optString("category", "")
-                val rawSpeciesId = o.optString("speciesId", "").takeIf { it.isNotBlank() && it != "null" }
+                val rawCategory = o.cleanString("category")
+                val rawSpeciesId = o.cleanString("speciesId").takeIf { it.isNotBlank() }
                 val catalogSpecies = rawSpeciesId?.let { catalog.byId(it) } ?: catalog.exactMatch(name)
                 val category = rawCategory.takeIf { it in Category.ALL }
                     ?: catalogSpecies?.category
@@ -540,41 +549,44 @@ class HarvestRepository private constructor(context: Context) {
                 }
                 val oldSession = if (o.has("sessionId") && !o.isNull("sessionId")) o.optLong("sessionId", -1L) else null
                 val quantity = o.optInt("quantity", 1).coerceAtLeast(1)
-                val quality = o.optString("quality", Quality.UNKNOWN).takeIf { it in Quality.ALL } ?: Quality.UNKNOWN
-                val source = o.optString("source", EventSource.MANUAL)
+                val quality = o.cleanString("quality", Quality.UNKNOWN).takeIf { it in Quality.ALL } ?: Quality.UNKNOWN
+                val source = o.cleanString("source", EventSource.MANUAL)
                     .takeIf { it == EventSource.AUTO || it == EventSource.MANUAL } ?: EventSource.MANUAL
-                val status = o.optString("status", EventStatus.CONFIRMED).let {
+                val status = o.cleanString("status", EventStatus.CONFIRMED).let {
                     if (it == EventStatus.CONFIRMED || it == EventStatus.PENDING || it == EventStatus.IGNORED) it
                     else EventStatus.CONFIRMED
                 }
                 val catalogVersion = CatalogRepository.normalizeCatalogVersion(
-                    o.optString("catalogVersion", "").ifBlank {
+                    o.cleanString("catalogVersion").ifBlank {
                         catalogSpecies?.source ?: currentVersion
                     },
                 )
                 val evidence = o.optJSONObject("evidence")?.toString()
-                    ?: o.optString("evidence", "").takeIf { it.isNotBlank() && it != "null" }
-                val note = o.optString("note", "").takeIf { it.isNotBlank() && it != "null" }
-                eventDao.insert(
-                    HarvestEventEntity(
-                        id = id,
-                        accountHash = targetAccount,
-                        sessionId = oldSession?.let { sessionMap[it] },
-                        speciesId = catalogSpecies?.id ?: rawSpeciesId,
-                        nameSnapshot = name,
-                        category = category,
-                        quantity = quantity,
-                        quality = quality,
-                        capturedAt = capturedAt,
-                        source = source,
-                        status = status,
-                        catalogVersion = catalogVersion,
-                        evidenceJson = evidence,
-                        note = note,
-                        isRadiant = o.optBoolean("isRadiant", false),
-                    )
+                    ?: o.cleanString("evidence").takeIf { it.isNotBlank() }
+                val note = o.cleanString("note").takeIf { it.isNotBlank() }
+                val event = HarvestEventEntity(
+                    id = id,
+                    accountHash = targetAccount,
+                    sessionId = oldSession?.let { sessionMap[it] },
+                    speciesId = catalogSpecies?.id ?: rawSpeciesId,
+                    nameSnapshot = name,
+                    category = category,
+                    quantity = quantity,
+                    quality = quality,
+                    capturedAt = capturedAt,
+                    source = source,
+                    status = status,
+                    catalogVersion = catalogVersion,
+                    evidenceJson = evidence,
+                    note = note,
+                    isRadiant = o.optBoolean("isRadiant", false),
                 )
-                existingEventIds.add(id)
+                if (existingState != null) {
+                    eventDao.update(event)
+                } else {
+                    eventDao.insert(event)
+                }
+                existingEventStates[id] = EventIdState(id, targetAccount, status)
                 eventsAdded++
             }
             if (insertedSessionIds.isNotEmpty()) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,12 +22,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +45,8 @@ import io.github.kouseki224.petitdiary.data.importOwnerRelation
 import io.github.kouseki224.petitdiary.ui.components.pressClickable
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
 import io.github.kouseki224.petitdiary.ui.theme.buttonShape
+import io.github.kouseki224.petitdiary.ui.theme.fieldShape
+import io.github.kouseki224.petitdiary.ui.theme.tileShape
 import io.github.kouseki224.petitdiary.util.TimeUtil
 
 internal data class PendingRecordImport(
@@ -68,7 +78,11 @@ internal fun ImportRecordSheet(
     onCreateOrSwitchSource: () -> Unit,
 ) {
     val tokens = LocalDiaryTokens.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val busyState = rememberUpdatedState(busy)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { value -> value != SheetValue.Hidden || !busyState.value },
+    )
     val relation = pending.ownerRelation
     val mismatch = relation == ImportOwnerRelation.MISMATCH
     val sourceProfile = pending.sourceProfile
@@ -110,9 +124,9 @@ internal fun ImportRecordSheet(
                         ImportOwnerRelation.MISMATCH -> "导入前请确认来源 UID 与目标档案，避免混入其他账号的记录。"
                         ImportOwnerRelation.UNSPECIFIED -> "文件未标注来源 UID，请先确认来源再导入当前档案。"
                     },
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
-                    color = tokens.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = tokens.ink.copy(alpha = 0.78f),
                 )
             }
 
@@ -151,13 +165,14 @@ internal fun ImportRecordSheet(
 
             Text(
                 "重复记录会自动跳过；导入文件中的识别证据可能包含 UID、OCR 原文或本地截图路径。",
-                fontSize = 10.sp,
-                lineHeight = 14.5.sp,
-                color = tokens.muted,
+                fontSize = 10.5.sp,
+                lineHeight = 15.sp,
+                color = tokens.ink.copy(alpha = 0.78f),
             )
 
             if (busy) {
                 Row(
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -166,17 +181,19 @@ internal fun ImportRecordSheet(
                         strokeWidth = 2.dp,
                         color = tokens.primary,
                     )
-                    Text("正在导入，请稍候…", fontSize = 11.sp, color = tokens.muted)
+                    Text("正在导入，请稍候…", fontSize = 11.sp, color = tokens.ink.copy(alpha = 0.78f))
                 }
             }
 
             error?.let { message ->
+                val shape = fieldShape()
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(shape)
                         .background(tokens.errorSoft)
-                        .border(1.dp, tokens.danger.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .border(1.dp, tokens.danger.copy(alpha = 0.35f), shape)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                         .padding(horizontal = 11.dp, vertical = 9.dp),
                 ) {
                     Text(message, fontSize = 11.sp, lineHeight = 16.sp, color = tokens.onErrorSoft)
@@ -211,29 +228,36 @@ internal fun ImportRecordSheet(
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(48.dp)
+                            .semantics { role = Role.Button }
                             .pressClickable(enabled = !busy, pressedScale = 0.97f, onClick = onDismiss)
                             .clip(buttonShape())
                             .background(tokens.surface2)
                             .border(1.dp, tokens.line, buttonShape()),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("取消", fontSize = 13.sp, fontWeight = FontWeight.W700, color = tokens.muted)
+                        Text(
+                            "取消",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.W700,
+                            color = tokens.ink.copy(alpha = if (busy) 0.5f else 0.78f),
+                        )
                     }
                     Box(
                         Modifier
                             .weight(2f)
-                            .height(44.dp)
+                            .height(48.dp)
+                            .semantics { role = Role.Button }
                             .pressClickable(enabled = !busy, pressedScale = 0.97f, onClick = onConfirmCurrent)
                             .clip(buttonShape())
-                            .background(if (busy) tokens.line else tokens.primary),
+                            .background(tokens.primary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             if (busy) "处理中…" else "导入当前档案",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = tokens.onPrimary,
+                            color = tokens.onPrimary.copy(alpha = if (busy) 0.88f else 1f),
                         )
                     }
                 }
@@ -245,7 +269,7 @@ internal fun ImportRecordSheet(
 @Composable
 private fun ImportInfoCard(pending: PendingRecordImport) {
     val tokens = LocalDiaryTokens.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = tileShape()
     val preview = pending.preview
     val sourceLabel = when {
         preview.sourceUid.isBlank() -> "未标注"
@@ -294,7 +318,7 @@ private fun ImportInfoRow(
             modifier = Modifier.width(56.dp),
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
-            color = tokens.muted,
+            color = tokens.ink.copy(alpha = 0.72f),
         )
         Text(
             value,
@@ -314,7 +338,7 @@ private fun ImportNoticeCard(
     tone: ImportNoticeTone,
 ) {
     val tokens = LocalDiaryTokens.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = tileShape()
     val (background, accent) = when (tone) {
         ImportNoticeTone.MATCH -> tokens.primarySoft to tokens.primary
         ImportNoticeTone.WARNING -> tokens.butterSoft to tokens.gold
@@ -340,14 +364,14 @@ private fun ImportNoticeCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 title,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = tokens.ink,
             )
             Text(
                 body,
-                fontSize = 10.5.sp,
-                lineHeight = 15.5.sp,
+                fontSize = 11.sp,
+                lineHeight = 16.5.sp,
                 color = tokens.ink.copy(alpha = 0.82f),
             )
         }
@@ -364,22 +388,23 @@ private fun ImportActionCard(
 ) {
     val tokens = LocalDiaryTokens.current
     val shape = buttonShape()
-    val background = when {
-        primary -> if (enabled) tokens.primary else tokens.line
-        else -> tokens.surface2
-    }
-    val border = if (primary) background else tokens.line
+    val background = if (primary && enabled) tokens.primary else tokens.surface2
+    val border = if (primary && enabled) tokens.primary else tokens.line
     val titleColor = when {
-        primary -> tokens.onPrimary.copy(alpha = if (enabled) 1f else 0.65f)
-        else -> tokens.ink.copy(alpha = if (enabled) 1f else 0.45f)
+        !enabled -> tokens.muted
+        primary -> tokens.onPrimary
+        else -> tokens.ink
     }
     val subtitleColor = when {
-        primary -> tokens.onPrimary.copy(alpha = if (enabled) 0.82f else 0.55f)
-        else -> tokens.muted.copy(alpha = if (enabled) 1f else 0.55f)
+        !enabled -> tokens.muted
+        primary -> tokens.onPrimary.copy(alpha = 0.82f)
+        else -> tokens.ink.copy(alpha = 0.72f)
     }
     Column(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { role = Role.Button }
             .pressClickable(enabled = enabled, pressedScale = 0.985f, onClick = onClick)
             .clip(shape)
             .background(background)
@@ -388,7 +413,7 @@ private fun ImportActionCard(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = titleColor)
-        Text(subtitle, fontSize = 10.5.sp, lineHeight = 15.sp, color = subtitleColor)
+        Text(subtitle, fontSize = 11.sp, lineHeight = 15.5.sp, color = subtitleColor)
     }
 }
 
@@ -401,7 +426,8 @@ private fun ImportCancelButton(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(48.dp)
+            .semantics { role = Role.Button }
             .pressClickable(enabled = enabled, pressedScale = 0.97f, onClick = onClick)
             .clip(buttonShape())
             .background(tokens.surface2)
@@ -410,9 +436,9 @@ private fun ImportCancelButton(
     ) {
         Text(
             "取消",
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.W700,
-            color = tokens.muted.copy(alpha = if (enabled) 1f else 0.55f),
+            color = tokens.ink.copy(alpha = if (enabled) 0.78f else 0.5f),
         )
     }
 }
