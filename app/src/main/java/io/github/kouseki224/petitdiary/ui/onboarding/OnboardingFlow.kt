@@ -22,15 +22,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -411,6 +411,7 @@ internal fun OnboardingFlow(
                 profileCreated = profileCreated,
                 profileName = profileName,
                 autoUid = autoUid,
+                gameReady = gameReady,
                 checkItems = checkItems,
                 onOpenAccountEditor = { showAccountEditor = true },
                 onToggleAutoUid = { want -> toggleAutoUid(want) },
@@ -510,7 +511,6 @@ private fun OnboardingScaffold(
     skipLabel: String,
     onBack: (() -> Unit)?,
     onSkip: () -> Unit,
-    contentArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit,
     footer: @Composable ColumnScope.() -> Unit,
 ) {
@@ -548,7 +548,7 @@ private fun OnboardingScaffold(
             if (stepNumber != null) {
                 Text(
                     "步骤 $stepNumber / 4",
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = tokens.muted,
                 )
@@ -556,7 +556,7 @@ private fun OnboardingScaffold(
             }
             Text(
                 skipLabel,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = tokens.muted,
                 modifier = Modifier
@@ -583,27 +583,20 @@ private fun OnboardingScaffold(
                 }
             }
         }
-        BoxWithConstraints(
+        Column(
             Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 6.dp, bottom = 8.dp),
-                verticalArrangement = contentArrangement,
-                content = content,
-            )
-        }
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 6.dp, bottom = 10.dp),
+            content = content,
+        )
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 8.dp),
+                .padding(top = 6.dp, bottom = 10.dp),
             content = footer,
         )
     }
@@ -663,22 +656,22 @@ private fun PageHead(eyebrow: String, title: String, subtitle: String) {
         fontSize = 11.5.sp,
         fontWeight = FontWeight.ExtraBold,
         color = tokens.primary,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.6.sp,
     )
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(5.dp))
     Text(
         title,
-        fontSize = 28.sp,
-        lineHeight = 36.8.sp,
+        fontSize = 29.sp,
+        lineHeight = 35.5.sp,
         fontWeight = FontWeight.ExtraBold,
         fontFamily = tokens.titleFont,
         color = tokens.ink,
     )
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(6.dp))
     Text(
         subtitle,
-        fontSize = 13.sp,
-        lineHeight = 19.5.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 20.sp,
         color = tokens.muted,
     )
 }
@@ -689,13 +682,13 @@ private fun SectionLabel(text: String, hint: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 6.dp),
+            .padding(top = 13.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
         if (!hint.isNullOrBlank()) {
             Spacer(Modifier.width(6.dp))
-            Text(hint, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.muted)
+            Text(hint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.muted)
         }
         Spacer(Modifier.weight(1f))
     }
@@ -713,59 +706,51 @@ private fun WelcomeStep(
         skipLabel = if (replay) "退出引导" else "先逛逛",
         onBack = null,
         onSkip = onSkip,
-        contentArrangement = Arrangement.SpaceAround,
         content = {
             WelcomeDemoCard()
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(
-                    "把每一次收获，\n写进种星日记。",
-                    fontSize = 30.sp,
-                    lineHeight = 35.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = tokens.titleFont,
-                    color = tokens.ink,
-                )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    "本地识别记入日记，不碰游戏、不上传。",
-                    fontSize = 13.5.sp,
-                    lineHeight = 20.sp,
-                    color = tokens.muted,
-                )
-            }
-            Column(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape())
-                        .background(tokens.surface)
-                        .border(1.dp, tokens.line.copy(alpha = 0.72f), cardShape())
-                        .padding(vertical = 3.dp),
-                ) {
-                    PromiseRow("看见就记下", "识别收获提示，自动整理物种与品质")
-                    HorizontalDivider(
-                        Modifier.padding(horizontal = 14.dp),
-                        thickness = 0.7.dp,
-                        color = tokens.line.copy(alpha = 0.55f),
-                    )
-                    PromiseRow("只读屏幕，不碰游戏", "不注入、不改内存与封包")
-                    HorizontalDivider(
-                        Modifier.padding(horizontal = 14.dp),
-                        thickness = 0.7.dp,
-                        color = tokens.line.copy(alpha = 0.55f),
-                    )
-                    PromiseRow("随时可控", "切后台自动暂停，权限随时可撤销")
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "非官方同人工具，与《星布谷地》官方及发行方无隶属关系。",
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.5.sp,
-                    color = tokens.muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "PETIT DIARY · 种星日记",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = tokens.primary,
+                letterSpacing = 0.7.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "把每一次收获，\n写进种星日记。",
+                fontSize = 30.sp,
+                lineHeight = 35.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = tokens.titleFont,
+                color = tokens.ink,
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "画面里的收获提示，会被自动识别并记入日记。",
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+                color = tokens.muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "本地识别 · 只读屏幕 · 不上传",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = tokens.primary,
+                letterSpacing = 0.2.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            WelcomeRoadmapCard()
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "非官方同人工具，与《星布谷地》官方及发行方无隶属关系。",
+                fontSize = 12.sp,
+                lineHeight = 17.5.sp,
+                color = tokens.muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
         footer = {
             PrimaryButton("开始设置 →", onStart)
@@ -788,7 +773,7 @@ private fun WelcomeDemoCard() {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(152.dp)
+                .height(148.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Brush.linearGradient(listOf(tokens.heroStart, tokens.heroMid, tokens.heroEnd))),
         ) {
@@ -801,15 +786,15 @@ private fun WelcomeDemoCard() {
                     .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(AppIcons.Scan, null, Modifier.size(11.dp), tint = Color.White.copy(alpha = 0.9f))
+                    Icon(AppIcons.Scan, null, Modifier.size(12.dp), tint = Color.White.copy(alpha = 0.9f))
                     Spacer(Modifier.width(4.dp))
-                    Text("屏幕捕获示意", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
+                    Text("屏幕捕获示意", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
                 }
             }
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .padding(top = 10.dp)
+                    .padding(top = 9.dp)
                     .padding(horizontal = 14.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(17.dp))
@@ -817,10 +802,10 @@ private fun WelcomeDemoCard() {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CatalogIcon("catalog/icons/44069.webp", 44.dp)
+                    CatalogIcon("catalog/icons/44069.webp", 46.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("青带凤蝶", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+                        Text("青带凤蝶", fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
                         Text("焕彩个体 · 读到收获提示", fontSize = 12.5.sp, color = tokens.muted)
                     }
                 }
@@ -842,20 +827,78 @@ private fun WelcomeDemoCard() {
             }
             Spacer(Modifier.width(9.dp))
             Column {
-                Text("自动写入今日收获", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-                Text("图鉴、统计、留影一并整理", fontSize = 11.5.sp, color = tokens.muted)
+                Text("自动写入今日收获", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+                Text("图鉴、统计、留影一并整理", fontSize = 12.sp, color = tokens.muted)
             }
         }
     }
 }
 
 @Composable
-private fun PromiseRow(title: String, desc: String) {
+private fun WelcomeRoadmapCard() {
     val tokens = LocalDiaryTokens.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
-        Text(title, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-        Spacer(Modifier.height(2.dp))
-        Text(desc, fontSize = 12.sp, lineHeight = 17.sp, color = tokens.muted)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(cardShape())
+            .background(tokens.surface)
+            .border(1.dp, tokens.line, cardShape())
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(AppIcons.Timer, null, Modifier.size(15.dp), tint = tokens.primary)
+            Spacer(Modifier.width(6.dp))
+            Text("接下来大约 1 分钟", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+            Spacer(Modifier.weight(1f))
+            Text("4 步完成", fontSize = 11.5.sp, color = tokens.muted)
+        }
+        Spacer(Modifier.height(5.dp))
+        RoadmapRow(1, AppIcons.Scan, "屏幕录制", "唯一必需，开始记录时才请求", "必需", tokens.primary, tokens.onPrimary)
+        HorizontalDivider(Modifier.padding(vertical = 1.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.7f))
+        RoadmapRow(2, AppIcons.Float, "辅助权限与焕彩体验", "悬浮窗、通知、自动暂停与焕彩截图", "可选", tokens.surface2, tokens.muted)
+        HorizontalDivider(Modifier.padding(vertical = 1.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.7f))
+        RoadmapRow(3, AppIcons.Edit, "账号档案", "手动创建优先，自动识别默认关闭", "手动", tokens.surface2, tokens.muted)
+        HorizontalDivider(Modifier.padding(vertical = 1.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.7f))
+        RoadmapRow(4, AppIcons.Chart, "演示与交接", "看真实页面，归零后交给你", "预览", tokens.surface2, tokens.muted)
+    }
+}
+
+@Composable
+private fun RoadmapRow(
+    index: Int,
+    icon: ImageVector,
+    title: String,
+    desc: String,
+    tag: String,
+    tagBg: Color,
+    tagFg: Color,
+) {
+    val tokens = LocalDiaryTokens.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(23.dp).clip(CircleShape).background(tokens.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(index.toString(), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = tokens.onPrimary)
+        }
+        Spacer(Modifier.width(7.dp))
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(tokens.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(17.dp), tint = tokens.ink)
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+            Spacer(Modifier.height(1.dp))
+            Text(desc, fontSize = 11.5.sp, lineHeight = 16.sp, color = tokens.muted)
+        }
+        Spacer(Modifier.width(6.dp))
+        SmallTag(tag, tagBg, tagFg)
     }
 }
 
@@ -878,40 +921,43 @@ private fun ScreenRecordStep(
         onSkip = onSkip,
         content = {
             PageHead(
-                eyebrow = "屏幕录制",
+                eyebrow = "01 / 屏幕录制",
                 title = "先确认屏幕录制。",
                 subtitle = "唯一必需项，开始记录时由系统单次授权。",
             )
-            SectionLabel("唯一必需", "可稍后授权")
+            Spacer(Modifier.height(10.dp))
             MustCard(
+                icon = AppIcons.Scan,
                 title = "屏幕录制",
                 tag = "必需",
                 desc = "识别屏幕左侧收获提示，画面只在本机处理。",
                 trailing = "开始记录时请求",
             )
-            Spacer(Modifier.height(7.dp))
-            NoteBox(
-                background = tokens.primarySoft.copy(alpha = 0.42f),
-                border = tokens.primary.copy(alpha = 0.18f),
-                title = "授权时怎么选？",
-                text = "共享全部屏幕或先启动游戏再选单个应用都可以；共享全部屏幕时通知栏会被系统隐私化。",
-            )
-            Spacer(Modifier.height(7.dp))
+            SectionLabel("授权时怎么选？")
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AuthChoiceTile(
+                    AppIcons.Display,
+                    "共享整屏",
+                    "都可以；通知栏会被系统隐私化",
+                    Modifier.weight(1f).fillMaxHeight(),
+                )
+                AuthChoiceTile(
+                    AppIcons.Game,
+                    "单个应用",
+                    "先启动游戏，再在列表中选它",
+                    Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             GameRow(gameReady, onRecheckGame)
-            Spacer(Modifier.height(7.dp))
-            NoteBox(
-                background = tokens.surface,
-                border = tokens.line,
-                title = "只读屏幕，不碰游戏。",
-                text = "不注入、不改内存与封包，也不会自动点击。",
-            )
-            SectionLabel("为什么现在不授权？")
-            NoteBox(
-                background = tokens.surface2.copy(alpha = 0.5f),
-                border = tokens.line.copy(alpha = 0.65f),
-                title = null,
-                text = "录屏按单次会话授权，不能提前永久开启；每次点「开始记录」确认即可。",
-            )
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GuardRow(AppIcons.Shield, "只读屏幕，不碰游戏", "不注入、不改内存与封包，也不自动点击")
+                GuardRow(AppIcons.Sparkle, "按单次会话授权", "不能提前永久开启；每次点「开始记录」确认即可")
+            }
         },
         footer = {
             PrimaryButton("继续 →", onNext)
@@ -920,82 +966,156 @@ private fun ScreenRecordStep(
 }
 
 @Composable
+private fun AuthChoiceTile(
+    icon: ImageVector,
+    title: String,
+    desc: String,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalDiaryTokens.current
+    Column(
+        modifier
+            .clip(tileShape())
+            .background(tokens.surface)
+            .border(1.dp, tokens.line, tileShape())
+            .padding(horizontal = 11.dp, vertical = 10.dp),
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(tokens.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(17.dp), tint = tokens.primary)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+        Spacer(Modifier.height(2.dp))
+        Text(desc, fontSize = 11.5.sp, lineHeight = 16.5.sp, color = tokens.muted)
+    }
+}
+
+@Composable
+private fun GuardRow(icon: ImageVector, title: String, desc: String) {
+    val tokens = LocalDiaryTokens.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(tileShape())
+            .background(tokens.surface)
+            .border(1.dp, tokens.line, tileShape())
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(tokens.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(16.dp), tint = tokens.ink)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(desc, fontSize = 11.5.sp, lineHeight = 17.sp, color = tokens.muted)
+        }
+    }
+}
+
+@Composable
 private fun MustCard(
+    icon: ImageVector,
     title: String,
     tag: String,
     desc: String,
     trailing: String,
 ) {
     val tokens = LocalDiaryTokens.current
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(cardShape())
             .background(tokens.surface)
-            .border(1.dp, tokens.primary.copy(alpha = 0.24f), cardShape())
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .border(1.dp, tokens.primary.copy(alpha = 0.25f), cardShape())
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-            Spacer(Modifier.width(6.dp))
-            SmallTag(tag, tokens.primarySoft, tokens.primary)
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .clip(pillShape())
-                    .background(tokens.surface2)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(trailing, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted, maxLines = 1)
-            }
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tokens.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(19.dp), tint = tokens.primary)
         }
-        Spacer(Modifier.height(3.dp))
-        Text(desc, fontSize = 11.5.sp, lineHeight = 17.sp, color = tokens.muted)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+                Spacer(Modifier.width(6.dp))
+                SmallTag(tag, tokens.primarySoft, tokens.primary)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(desc, fontSize = 12.sp, lineHeight = 17.sp, color = tokens.muted)
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .clip(pillShape())
+                .background(tokens.surface2)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+        ) {
+            Text(trailing, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.muted, maxLines = 1)
+        }
     }
 }
 
 @Composable
 private fun GameRow(installed: Boolean, onRecheck: () -> Unit) {
     val tokens = LocalDiaryTokens.current
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(cardShape())
             .background(tokens.surface)
-            .border(1.dp, if (installed) tokens.line else tokens.gold.copy(alpha = 0.45f), cardShape())
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .border(1.dp, if (installed) tokens.line else tokens.butter.copy(alpha = 0.52f), cardShape())
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tokens.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Game, null, Modifier.size(18.dp), tint = tokens.primary)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
             Text("游戏检测", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-            Spacer(Modifier.weight(1f))
-            if (installed) {
-                Box(
-                    Modifier
-                        .clip(pillShape())
-                        .background(tokens.primarySoft)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text("已检测到", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tokens.primary)
-                }
-            } else {
-                Box(
-                    Modifier
-                        .pressClickable(pressedScale = 0.94f, onClick = onRecheck)
-                        .clip(pillShape())
-                        .background(tokens.butterSoft)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text("重新检测", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tokens.gold)
-                }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (installed) "开始记录时可直接切换过去" else "请先安装或启动一次游戏",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = if (installed) tokens.muted else tokens.gold,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (installed) {
+            Box(
+                Modifier
+                    .clip(pillShape())
+                    .background(tokens.primarySoft)
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            ) {
+                Text("已检测到", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.primary)
+            }
+        } else {
+            Box(
+                Modifier
+                    .pressClickable(pressedScale = 0.94f, onClick = onRecheck)
+                    .clip(pillShape())
+                    .background(tokens.butterSoft)
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            ) {
+                Text("重新检测", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.gold)
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            if (installed) "开始记录时可直接切换过去" else "请先安装或启动一次游戏",
-            fontSize = 11.5.sp,
-            lineHeight = 17.sp,
-            color = if (installed) tokens.muted else tokens.gold,
-        )
     }
 }
 
@@ -1007,32 +1127,31 @@ private fun SmallTag(text: String, background: Color, color: Color) {
             .background(background)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(text, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
+        Text(text, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
     }
 }
 
 @Composable
-private fun NoteBox(
-    background: Color,
-    border: Color,
-    title: String?,
-    text: String,
-) {
+private fun HintLine(icon: ImageVector, text: String) {
+    val tokens = LocalDiaryTokens.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, null, Modifier.padding(top = 1.dp).size(15.dp), tint = tokens.primary)
+        Spacer(Modifier.width(7.dp))
+        Text(text, fontSize = 12.sp, lineHeight = 17.sp, color = tokens.muted, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun OnboardingGroupCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalDiaryTokens.current
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(tileShape())
-            .background(background)
-            .border(1.dp, border, tileShape())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        if (title != null) {
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-            Spacer(Modifier.height(2.dp))
-        }
-        Text(text, fontSize = 11.5.sp, lineHeight = 17.sp, color = tokens.muted)
-    }
+            .clip(cardShape())
+            .background(tokens.surface)
+            .border(1.dp, tokens.line, cardShape()),
+        content = content,
+    )
 }
 
 @Composable
@@ -1062,12 +1181,12 @@ private fun AssistStep(
         onSkip = onSkip,
         content = {
             PageHead(
-                eyebrow = "辅助权限与焕彩体验",
+                eyebrow = "02 / 辅助与焕彩",
                 title = "按你的习惯，\n选开需要的功能。",
                 subtitle = "都非必需，可随时在设置调整。",
             )
-            SectionLabel("辅助权限", "推荐 · 可稍后")
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            SectionLabel("辅助权限", "可稍后开启")
+            OnboardingGroupCard {
                 PermissionRow(
                     icon = AppIcons.Float,
                     title = "实时悬浮窗",
@@ -1075,6 +1194,7 @@ private fun AssistStep(
                     done = floatOn,
                     onGrant = onRequestFloat,
                 )
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.72f))
                 PermissionRow(
                     icon = AppIcons.Bell,
                     title = "通知权限",
@@ -1082,6 +1202,7 @@ private fun AssistStep(
                     done = hasNotify,
                     onGrant = onRequestNotify,
                 )
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.72f))
                 PermissionRow(
                     icon = AppIcons.Pause,
                     title = "切后台自动暂停",
@@ -1090,43 +1211,39 @@ private fun AssistStep(
                     onGrant = onRequestUsage,
                 )
             }
-            SectionLabel("焕彩体验", "推荐")
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            SectionLabel("焕彩体验", "推荐开启")
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OptCard(
-                    icon = AppIcons.Star,
+                    icon = AppIcons.Camera,
                     title = "焕彩截图",
-                    desc = "焕彩出现时自动截图，保存到相册「种星日记」",
+                    desc = "焕彩出现时自动截图到相册「种星日记」",
                     on = radiantShot,
                     tag = "推荐",
                     onToggle = { onToggleRadiantShot(!radiantShot) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 OptCard(
                     icon = AppIcons.Bell,
                     title = "焕彩提示通知",
-                    desc = "发现焕彩时提醒，并告知截图保存结果（需通知权限）",
+                    desc = "发现时提醒，并告知截图保存结果（需通知权限）",
                     on = radiantNotifyOn,
                     tag = null,
                     onToggle = { onToggleRadiantNotify(!radiantNotifyOn) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
-            Spacer(Modifier.height(7.dp))
-            NoteBox(
-                background = tokens.surface2.copy(alpha = 0.5f),
-                border = tokens.line.copy(alpha = 0.65f),
-                title = null,
-                text = if (radiantShot) {
-                    "原始截图只保存在本机相册「种星日记」；分享与收藏卡会遮挡 UID。"
-                } else {
-                    "建议开启：以后可用历史焕彩截图补录。"
-                },
-            )
-            Spacer(Modifier.height(6.dp))
-            NoteBox(
-                background = tokens.surface2.copy(alpha = 0.42f),
-                border = tokens.line.copy(alpha = 0.65f),
-                title = null,
-                text = "咬钩音频辅助为实验性功能，默认关闭，可在设置中按需开启。",
-            )
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                HintLine(
+                    AppIcons.Shield,
+                    if (radiantShot) "原始截图只保存在本机相册「种星日记」；分享与收藏卡会遮挡 UID。"
+                    else "建议开启：以后可用历史焕彩截图补录。",
+                )
+                HintLine(AppIcons.Sparkle, "咬钩音频辅助为实验性功能，默认关闭，可在设置中按需开启。")
+            }
         },
         footer = {
             PrimaryButton("继续 →", onNext)
@@ -1144,18 +1261,13 @@ private fun PermissionRow(
 ) {
     val tokens = LocalDiaryTokens.current
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(tileShape())
-            .background(if (done) tokens.primarySoft.copy(alpha = 0.32f) else tokens.surface)
-            .border(1.dp, if (done) tokens.primary.copy(alpha = 0.26f) else tokens.line, tileShape())
-            .padding(horizontal = 11.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(if (done) tokens.primarySoft else tokens.surface2),
             contentAlignment = Alignment.Center,
         ) {
@@ -1164,12 +1276,12 @@ private fun PermissionRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
                 Spacer(Modifier.width(5.dp))
                 SmallTag("推荐", tokens.primarySoft, tokens.primary)
             }
             Spacer(Modifier.height(2.dp))
-            Text(desc, fontSize = 11.5.sp, lineHeight = 17.sp, color = tokens.muted)
+            Text(desc, fontSize = 12.sp, lineHeight = 16.5.sp, color = tokens.muted)
         }
         Spacer(Modifier.width(8.dp))
         if (done) {
@@ -1177,9 +1289,9 @@ private fun PermissionRow(
                 Modifier
                     .clip(pillShape())
                     .background(tokens.primarySoft)
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
-                Text("✓ 已完成", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tokens.primary, maxLines = 1)
+                Text("✓ 已完成", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tokens.primary, maxLines = 1)
             }
         } else {
             Box(
@@ -1187,9 +1299,9 @@ private fun PermissionRow(
                     .pressClickable(pressedScale = 0.94f, onClick = onGrant)
                     .clip(pillShape())
                     .background(tokens.primary)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
-                Text("去开启", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.onPrimary, maxLines = 1)
+                Text("去开启", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = tokens.onPrimary, maxLines = 1)
             }
         }
     }
@@ -1203,41 +1315,40 @@ private fun OptCard(
     on: Boolean,
     tag: String?,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tokens = LocalDiaryTokens.current
-    Row(
-        Modifier
-            .fillMaxWidth()
+    Column(
+        modifier
             .pressClickable(pressedScale = 0.985f, onClick = onToggle)
-            .clip(tileShape())
+            .clip(cardShape())
             .background(if (on) tokens.primarySoft.copy(alpha = 0.34f) else tokens.surface)
-            .border(1.dp, if (on) tokens.primary.copy(alpha = 0.32f) else tokens.line, tileShape())
-            .padding(horizontal = 11.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .border(1.dp, if (on) tokens.primary.copy(alpha = 0.36f) else tokens.line, cardShape())
+            .padding(12.dp),
     ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(if (on) tokens.primarySoft else tokens.surface2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, Modifier.size(18.dp), tint = if (on) tokens.primary else tokens.ink)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-                if (tag != null) {
-                    Spacer(Modifier.width(5.dp))
-                    SmallTag(tag, tokens.primarySoft, tokens.primary)
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (on) tokens.primarySoft else tokens.surface2),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, Modifier.size(17.dp), tint = if (on) tokens.primary else tokens.ink)
             }
-            Spacer(Modifier.height(2.dp))
-            Text(desc, fontSize = 11.5.sp, lineHeight = 17.sp, color = tokens.muted)
+            Spacer(Modifier.weight(1f))
+            SwitchVisual(on)
         }
-        Spacer(Modifier.width(8.dp))
-        SwitchVisual(on)
+        Spacer(Modifier.height(9.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink, maxLines = 1)
+            if (tag != null) {
+                Spacer(Modifier.width(4.dp))
+                SmallTag(tag, tokens.primarySoft, tokens.primary)
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(desc, fontSize = 11.5.sp, lineHeight = 16.5.sp, color = tokens.muted)
     }
 }
 
@@ -1265,6 +1376,7 @@ private fun AccountStep(
     profileCreated: Boolean,
     profileName: String,
     autoUid: Boolean,
+    gameReady: Boolean,
     checkItems: List<CheckItem>,
     onOpenAccountEditor: () -> Unit,
     onToggleAutoUid: (Boolean) -> Unit,
@@ -1274,6 +1386,7 @@ private fun AccountStep(
     onNext: () -> Unit,
 ) {
     val tokens = LocalDiaryTokens.current
+    val manualSelected = profileCreated || !autoUid
     OnboardingScaffold(
         stepNumber = stepNumber,
         skipLabel = skipStepLabel,
@@ -1281,121 +1394,125 @@ private fun AccountStep(
         onSkip = onSkip,
         content = {
             PageHead(
-                eyebrow = "账号与数据",
+                eyebrow = "03 / 账号与数据",
                 title = "先选好，账号怎么记。",
                 subtitle = "推荐手动创建档案，之后可随时在设置切换。",
             )
-            SectionLabel("账号档案", "本机保存")
+            Spacer(Modifier.height(10.dp))
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressClickable(pressedScale = 0.985f, onClick = onOpenAccountEditor)
-                    .clip(cardShape())
-                    .background(if (profileCreated) tokens.primarySoft.copy(alpha = 0.34f) else tokens.surface)
-                    .border(1.dp, if (profileCreated) tokens.primary.copy(alpha = 0.35f) else tokens.primary.copy(alpha = 0.25f), cardShape())
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tokens.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(AppIcons.Edit, null, Modifier.size(17.dp), tint = tokens.onPrimary)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (profileCreated) "已创建档案：$profileName" else "手动创建账号档案",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = tokens.ink,
-                        )
-                        if (!profileCreated) {
-                            Spacer(Modifier.width(5.dp))
-                            SmallTag("推荐", tokens.primarySoft, tokens.primary)
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (profileCreated) "当前档案，可继续编辑名称或 UID"
-                        else "填写昵称与 9 位 UID，建立本机档案",
-                        fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
-                        color = tokens.muted,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (profileCreated) "编辑 ›" else "去创建 ›",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = tokens.primary,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressClickable(pressedScale = 0.985f, onClick = { onToggleAutoUid(!autoUid) })
-                    .clip(tileShape())
-                    .background(tokens.surface)
-                    .border(1.dp, tokens.line, tileShape())
-                    .padding(horizontal = 11.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+                Column(
                     Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(tokens.surface2),
-                    contentAlignment = Alignment.Center,
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressClickable(pressedScale = 0.985f, onClick = onOpenAccountEditor)
+                        .clip(cardShape())
+                        .background(if (manualSelected) tokens.primarySoft.copy(alpha = 0.36f) else tokens.surface)
+                        .border(1.dp, if (manualSelected) tokens.primary.copy(alpha = 0.42f) else tokens.line, cardShape())
+                        .padding(12.dp),
                 ) {
-                    Icon(AppIcons.Scan, null, Modifier.size(18.dp), tint = tokens.ink)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("自动识别游戏账号", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
-                        Spacer(Modifier.width(5.dp))
-                        SmallTag("略耗电", tokens.butterSoft, tokens.gold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(tokens.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(AppIcons.Edit, null, Modifier.size(17.dp), tint = tokens.onPrimary)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SmallTag("推荐", tokens.primarySoft, tokens.primary)
                     }
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(9.dp))
                     Text(
-                        "记录时自动识别右下角 UID 并切换档案，略耗电",
+                        if (profileCreated) "已创建档案" else "手动创建档案",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = tokens.ink,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        if (profileCreated) "$profileName · 可继续编辑" else "填写昵称与 9 位 UID，本机保存",
                         fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
+                        lineHeight = 16.5.sp,
+                        color = tokens.muted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (profileCreated) "编辑 ›" else "去创建 ›",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = tokens.primary,
+                    )
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressClickable(pressedScale = 0.985f, onClick = { onToggleAutoUid(!autoUid) })
+                        .clip(cardShape())
+                        .background(if (autoUid) tokens.primarySoft.copy(alpha = 0.36f) else tokens.surface)
+                        .border(1.dp, if (autoUid) tokens.primary.copy(alpha = 0.42f) else tokens.line, cardShape())
+                        .padding(12.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (autoUid) tokens.primarySoft else tokens.surface2),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(AppIcons.Scan, null, Modifier.size(17.dp), tint = if (autoUid) tokens.primary else tokens.ink)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SwitchVisual(autoUid)
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Text("自动识别账号", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "记录时识别右下角 UID 并切换，略耗电",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.5.sp,
                         color = tokens.muted,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                SwitchVisual(autoUid)
             }
-            Spacer(Modifier.height(7.dp))
-            NoteBox(
-                background = tokens.surface,
-                border = tokens.line,
-                title = "UID 与记录只在本机。",
-                text = "完整 UID 仅用于本机档案展示；不同 UID 的数据互不混合。",
-            )
-            Spacer(Modifier.height(6.dp))
-            NoteBox(
-                background = tokens.surface2.copy(alpha = 0.42f),
-                border = tokens.line.copy(alpha = 0.65f),
-                title = null,
-                text = "也可以稍后在「设置 → 账号档案」创建或切换。",
-            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusChip(AppIcons.Shield, "UID 仅保存在本机", Modifier.weight(1f))
+                StatusChip(AppIcons.Game, if (gameReady) "游戏已检测到" else "未检测到游戏", Modifier.weight(1f))
+            }
             SectionLabel("已开启项", "进入前检查")
             CheckCard(
                 items = checkItems,
                 onItemClick = { item -> onJumpStep(item.step) },
             )
+            Spacer(Modifier.height(9.dp))
+            HintLine(AppIcons.Sparkle, "手动档案不依赖自动识别；不同 UID 数据互不混合，也可以稍后在「设置 → 账号档案」创建或切换。")
         },
         footer = {
-            PrimaryButton("下一步：进入预览 →", onNext)
+            PrimaryButton("下一步：进入应用预览 →", onNext)
         },
     )
+}
+
+@Composable
+private fun StatusChip(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    val tokens = LocalDiaryTokens.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(tokens.surface)
+            .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(15.dp), tint = tokens.primary)
+        Spacer(Modifier.width(6.dp))
+        Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted, maxLines = 1)
+    }
 }
 
 @Composable
@@ -1411,38 +1528,43 @@ private fun CheckCard(
             .clip(cardShape())
             .background(tokens.surface)
             .border(1.dp, tokens.line, cardShape())
-            .padding(11.dp),
+            .padding(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("已开启项检查", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
+            Text("已开启项检查", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.ink)
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
                     .clip(pillShape())
                     .background(tokens.primarySoft)
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text("已开启 $onCount / ${items.size}", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
+                Text("已开启 $onCount / ${items.size}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text("点任意项可回到对应步骤", fontSize = 11.sp, color = tokens.muted)
-        Spacer(Modifier.height(6.dp))
-        items.chunked(2).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("点任意项可回到对应步骤", fontSize = 11.5.sp, color = tokens.muted)
+        Spacer(Modifier.height(8.dp))
+        items.chunked(2).forEachIndexed { rowIndex, rowItems ->
+            if (rowIndex > 0) Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 rowItems.forEach { item ->
                     Row(
                         Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .pressClickable(pressedScale = 0.975f, onClick = { onItemClick(item) })
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (item.on) tokens.primarySoft.copy(alpha = 0.42f) else tokens.surface2.copy(alpha = 0.35f))
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(if (item.on) tokens.primarySoft.copy(alpha = 0.42f) else tokens.surface2.copy(alpha = 0.38f))
                             .border(
                                 1.dp,
-                                if (item.on) tokens.primary.copy(alpha = 0.24f) else tokens.line.copy(alpha = 0.8f),
-                                RoundedCornerShape(12.dp),
+                                if (item.on) tokens.primary.copy(alpha = 0.26f) else tokens.line.copy(alpha = 0.8f),
+                                RoundedCornerShape(13.dp),
                             )
-                            .padding(horizontal = 7.dp, vertical = 7.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -1463,14 +1585,14 @@ private fun CheckCard(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 item.label,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = tokens.ink,
                                 maxLines = 1,
                             )
                             Text(
                                 item.value,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 color = tokens.muted,
                                 maxLines = 1,
                             )
@@ -1479,7 +1601,6 @@ private fun CheckCard(
                 }
                 if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.height(5.dp))
         }
     }
 }
@@ -1758,7 +1879,7 @@ private fun HandoffSheet(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "刚才都是演示数据；现在开始记录属于你的收获。",
+                        "刚才都是演示数据；接下来每一颗星都会写进你的种星日记。",
                         fontSize = 12.5.sp,
                         lineHeight = 18.4.sp,
                         color = tokens.muted,
@@ -1819,7 +1940,7 @@ private fun HandoffSheet(
                         SmallTag("QQ 群", tokens.primarySoft, tokens.primary)
                     }
                     Spacer(Modifier.height(2.dp))
-                    Text("$QQ_GROUP_NUMBER · 反馈、更新与晒收获", fontSize = 11.5.sp, color = tokens.muted)
+                    Text("$QQ_GROUP_NUMBER · 反馈、更新与晒收获", fontSize = 10.5.sp, color = tokens.muted)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -1838,7 +1959,7 @@ private fun HandoffSheet(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "加群自愿，不影响使用。下一步选择喜欢的外观。",
+                "加群自愿，不影响使用。下一步先选一个喜欢的外观风格。",
                 fontSize = 11.5.sp,
                 lineHeight = 17.2.sp,
                 color = tokens.muted,
