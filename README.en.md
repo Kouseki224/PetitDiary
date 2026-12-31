@@ -59,7 +59,7 @@ We plan to bring the same local recognition, catalog, stats, and radiant collect
   - Multiple UID profiles isolated locally (profile matching uses a salted local hash; full UID is stored on-device for display only and never uploaded)
   - Permission onboarding, notifications, and a floating quick-control window
 - **Data & backup**
-  - Local Room database; JSON export/import for harvest records
+  - Local Room database; JSON export/import for harvest records (source UID included; import preview and source-profile mismatch prompts)
   - No login, ads, analytics, or crash-reporting SDKs; lightweight cached announcements; updates are checked manually against GitHub Releases only
 - **Privacy**
   - All recognition runs locally; see [PRIVACY.md](PRIVACY.md)

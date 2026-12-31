@@ -18,6 +18,26 @@ data class RecordImportResult(
     val eventsSkipped: Int,
 )
 
+data class RecordImportPreview(
+    val sourceUid: String,
+    val exportedAt: Long,
+    val catalogVersion: String,
+    val sessions: Int,
+    val events: Int,
+)
+
+enum class ImportOwnerRelation {
+    MATCH,
+    MISMATCH,
+    UNSPECIFIED,
+}
+
+fun importOwnerRelation(sourceUid: String, targetUid: String): ImportOwnerRelation {
+    val source = sourceUid.trim()
+    if (!AccountUidReader.isValidUid(source)) return ImportOwnerRelation.UNSPECIFIED
+    return if (source == targetUid.trim()) ImportOwnerRelation.MATCH else ImportOwnerRelation.MISMATCH
+}
+
 data class SpeciesBagStat(
     val total: Int,
     val radiant: Int,
@@ -394,14 +414,39 @@ class HarvestRepository private constructor(context: Context) {
 
     suspend fun lastCapturedAt(speciesId: String): Long? = eventDao.lastCapturedAt(accountHash, speciesId)
 
+    fun parseImportPreview(json: String): RecordImportPreview {
+        val root = try {
+            JSONObject(json)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("不是有效的 JSON 文件")
+        }
+        val sessionsArr = root.optJSONArray("sessions") ?: JSONArray()
+        val eventsArr = root.optJSONArray("events")
+            ?: throw IllegalArgumentException("不是收获记录 JSON：缺少 events 字段")
+        val sourceUid = root.optString("sourceUid", "").trim()
+            .takeIf { AccountUidReader.isValidUid(it) }
+            .orEmpty()
+        return RecordImportPreview(
+            sourceUid = sourceUid,
+            exportedAt = root.optLong("exportedAt", 0L),
+            catalogVersion = root.optString("catalogVersion", "").trim(),
+            sessions = sessionsArr.length(),
+            events = eventsArr.length(),
+        )
+    }
+
     suspend fun exportJson(catalogVersion: String): String {
-        val sessions = sessionDao.allSessions(accountHash)
-        val events = eventDao.allForExport(accountHash)
+        val sourceAccount = accountHash
+        val sessions = sessionDao.allSessions(sourceAccount)
+        val events = eventDao.allForExport(sourceAccount)
+        val sourceUid = ServiceLocator.accounts.uidOf(sourceAccount).trim()
+            .takeIf { AccountUidReader.isValidUid(it) }
         val root = JSONObject()
             .put("schemaVersion", 1)
             .put("app", "PetitDiary")
             .put("catalogVersion", CatalogRepository.normalizeCatalogVersion(catalogVersion))
             .put("exportedAt", System.currentTimeMillis())
+        if (sourceUid != null) root.put("sourceUid", sourceUid)
         val sArr = JSONArray()
         sessions.forEach { sArr.put(toJson(it)) }
         val eArr = JSONArray()
@@ -410,7 +455,12 @@ class HarvestRepository private constructor(context: Context) {
         return root.toString(2)
     }
 
-    suspend fun importJson(json: String, fallbackCatalogVersion: String = ""): RecordImportResult {
+    suspend fun importJson(
+        json: String,
+        fallbackCatalogVersion: String = "",
+        targetAccountHash: String? = null,
+    ): RecordImportResult {
+        val targetAccount = AccountUidReader.sanitizeAccountHash(targetAccountHash ?: accountHash)
         val root = JSONObject(json)
         val sessionsArr = root.optJSONArray("sessions") ?: JSONArray()
         val eventsArr = root.optJSONArray("events")
@@ -421,7 +471,7 @@ class HarvestRepository private constructor(context: Context) {
         var eventsAdded = 0
         var eventsSkipped = 0
         db.withTransaction {
-            val existingSessions = sessionDao.allSessions(accountHash).toMutableList()
+            val existingSessions = sessionDao.allSessions(targetAccount).toMutableList()
             val sessionMap = mutableMapOf<Long, Long>()
             val insertedSessionIds = ArrayList<Long>()
             for (i in 0 until sessionsArr.length()) {
@@ -441,7 +491,7 @@ class HarvestRepository private constructor(context: Context) {
                 } else {
                     val newId = sessionDao.insert(
                         SessionEntity(
-                            accountHash = accountHash,
+                            accountHash = targetAccount,
                             startedAt = started,
                             endedAt = ended,
                             status = status,
@@ -451,7 +501,7 @@ class HarvestRepository private constructor(context: Context) {
                     existingSessions.add(
                         SessionEntity(
                             id = newId,
-                            accountHash = accountHash,
+                            accountHash = targetAccount,
                             startedAt = started,
                             endedAt = ended,
                             status = status,
@@ -508,7 +558,7 @@ class HarvestRepository private constructor(context: Context) {
                 eventDao.insert(
                     HarvestEventEntity(
                         id = id,
-                        accountHash = accountHash,
+                        accountHash = targetAccount,
                         sessionId = oldSession?.let { sessionMap[it] },
                         speciesId = catalogSpecies?.id ?: rawSpeciesId,
                         nameSnapshot = name,

@@ -56,6 +56,13 @@ class AccountProfileRepository private constructor(context: Context) {
 
     fun hashOf(uid: String): String = AccountUidReader.hashUid(uid, salt)
 
+    fun profileHashForUid(uid: String): String? {
+        val clean = uid.trim()
+        if (!AccountUidReader.isValidUid(clean)) return null
+        val hash = hashOf(clean)
+        return hash.takeIf { _knownAccounts.value.contains(it) }
+    }
+
     fun setActive(accountHash: String) {
         val safe = AccountUidReader.sanitizeAccountHash(accountHash)
         if (safe != AccountUidReader.DEFAULT_ACCOUNT) remember(safe)
