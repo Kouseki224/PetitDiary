@@ -2126,7 +2126,7 @@ private fun BentoRecentCard(event: HarvestEventEntity, species: Species?, tokens
             .background(cardBg, cardShape)
             .border(1.dp, borderColor, cardShape),
     ) {
-        RadiantShimmerOverlay(active = hasRadiant, modifier = Modifier.matchParentSize(), compact = true)
+        RadiantShimmerOverlay(active = hasRadiant, modifier = Modifier.matchParentSize())
         Column(
             Modifier.fillMaxWidth().padding(9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2203,7 +2203,7 @@ private fun PlanetRecentCard(event: HarvestEventEntity, species: Species?, token
             .background(cardBg, shape)
             .border(1.dp, borderColor, shape),
     ) {
-        RadiantShimmerOverlay(active = hasRadiant, modifier = Modifier.matchParentSize(), compact = true)
+        RadiantShimmerOverlay(active = hasRadiant, modifier = Modifier.matchParentSize())
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

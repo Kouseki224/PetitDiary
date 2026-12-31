@@ -1287,7 +1287,7 @@ private fun DemoShowcaseCard(item: ShowcaseItem, remaining: Float) {
             .border(1.5.dp, if (item.gold) tokens.gold.copy(alpha = 0.34f) else tokens.purple.copy(alpha = 0.30f), shape),
     ) {
         if (!item.gold) {
-            RadiantShimmerOverlay(active = true, modifier = Modifier.matchParentSize(), strength = 0.85f, compact = true)
+            RadiantShimmerOverlay(active = true, modifier = Modifier.matchParentSize(), strength = 0.85f)
         }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
@@ -1400,7 +1400,7 @@ private fun DemoBackpackCell(card: DemoBagCard, remaining: Float, modifier: Modi
             )
         }
         if (hasRadiant) {
-            RadiantShimmerOverlay(active = true, modifier = Modifier.matchParentSize(), compact = true)
+            RadiantShimmerOverlay(active = true, modifier = Modifier.matchParentSize())
         } else if (card.gold) {
             Icon(
                 AppIcons.Sparkle,

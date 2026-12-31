@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -126,20 +125,18 @@ fun ThemeAssetImage(
 
 private val StaticAmbientPhase: State<Float> = mutableFloatStateOf(0f)
 
-/** 首页/统计大卡上的主题纹样：返回 State 由绘制层直接读取，避免首页按 30fps 重组。 */
+/** 首页大卡上的主题纹样：返回 State 由绘制层按系统刷新率读取，不触发整页重组。 */
 @Composable
 fun rememberAmbientPhase(enabled: Boolean): State<Float> {
     val staticPhase = remember { mutableFloatStateOf(0f) }
     if (!enabled) return staticPhase
     val transition = rememberInfiniteTransition(label = "ambient")
-    val raw = transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
         label = "ambient-phase",
     )
-    // 11s 慢速氛围纹样按 30fps 量化；只在 Canvas / graphicsLayer 绘制阶段读取
-    return remember(raw) { derivedStateOf { ((raw.value * 330f).toInt()) / 330f } }
 }
 
 @Composable
@@ -150,6 +147,15 @@ fun ThemeMotif(
     phase: State<Float> = StaticAmbientPhase,
 ) {
     val t = LocalDiaryTokens.current
+    val petals = remember(t) {
+        listOf(
+            Triple(0.83f, 0.09f, Color.White.copy(alpha = 0.40f)),
+            Triple(0.76f, 0.15f, t.heroHi.copy(alpha = 0.42f)),
+            Triple(0.88f, 0.20f, Color.White.copy(alpha = 0.30f)),
+            Triple(0.90f, 0.09f, t.heroHi.copy(alpha = 0.32f)),
+            Triple(0.80f, 0.24f, Color.White.copy(alpha = 0.24f)),
+        )
+    }
     Canvas(modifier) {
         val phaseValue = phase.value
         val w = size.width
@@ -321,13 +327,6 @@ fun ThemeMotif(
             else -> {
                 // 禾夏浮岛：花瓣簇与浅水涟漪，轻轻浮动
                 val bob = wave * 3.6.dp.toPx()
-                val petals = listOf(
-                    Triple(0.83f, 0.09f, white.copy(alpha = 0.40f)),
-                    Triple(0.76f, 0.15f, t.heroHi.copy(alpha = 0.42f)),
-                    Triple(0.88f, 0.20f, white.copy(alpha = 0.30f)),
-                    Triple(0.90f, 0.09f, t.heroHi.copy(alpha = 0.32f)),
-                    Triple(0.80f, 0.24f, white.copy(alpha = 0.24f)),
-                )
                 petals.forEachIndexed { i, (px, py, c) ->
                     val sway = sin(phaseValue * 2.0 * Math.PI + i * 0.9).toFloat() * 3.2.dp.toPx()
                     rotate(-12f + i * 14f, pivot = Offset(w * px, h * py)) {

@@ -1097,7 +1097,6 @@ private fun BackpackShowcaseCard(
             active = hasRadiant,
             modifier = Modifier.matchParentSize(),
             strength = 0.85f,
-            compact = true,
         )
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
@@ -1274,7 +1273,6 @@ private fun BackpackCell(
         RadiantShimmerOverlay(
             active = hasRadiant,
             modifier = Modifier.matchParentSize(),
-            compact = true,
         )
         if (!hasRadiant) {
             qStyle.watermark?.let { wm ->
@@ -1974,7 +1972,6 @@ private fun AtlasCell(
             RadiantShimmerOverlay(
                 active = hasRadiant,
                 modifier = Modifier.matchParentSize(),
-                compact = true,
             )
         }
         Column(
