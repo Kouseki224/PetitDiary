@@ -66,6 +66,7 @@ import io.github.kouseki224.petitdiary.data.QualityOrder
 import io.github.kouseki224.petitdiary.data.SessionStat
 import io.github.kouseki224.petitdiary.data.SpeciesStat
 import io.github.kouseki224.petitdiary.data.StatsRepository
+import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.theme.LocalDarkTheme
@@ -2062,6 +2063,13 @@ private fun F2SpeciesCard(
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val gold = f2Coin()
+    val tokens = LocalDiaryTokens.current
+    val effectiveQuality = remember(s.quality, s.name) {
+        if (s.quality != Quality.UNKNOWN) s.quality
+        else ServiceLocator.catalog.all().firstOrNull { it.name == s.name }?.quality ?: Quality.UNKNOWN
+    }
+    val qStyle = remember(effectiveQuality, tokens) { qualityCardStyle(effectiveQuality, tokens) }
+    val iconShape = RoundedCornerShape(10.dp)
     Column(
         modifier
             .clip(shape)
@@ -2070,7 +2078,16 @@ private fun F2SpeciesCard(
             .padding(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CatalogIcon(s.iconPath, 30.dp)
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(iconShape)
+                    .background(qStyle.bg)
+                    .border(1.dp, qStyle.border, iconShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                CatalogIcon(s.iconPath, 28.dp, bare = true)
+            }
             Spacer(Modifier.width(7.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

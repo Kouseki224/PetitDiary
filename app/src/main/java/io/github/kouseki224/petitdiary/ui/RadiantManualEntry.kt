@@ -81,8 +81,8 @@ import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.recognition.ManualRadiantAnalysis
 import io.github.kouseki224.petitdiary.recognition.ManualRadiantAnalyzer
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
-import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.RadiantBadge
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.pressClickable
 import io.github.kouseki224.petitdiary.ui.components.rememberSpeciesList
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
@@ -628,7 +628,7 @@ internal fun RadiantManualEntrySheet(
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        CatalogIcon(species.iconPath, 58.dp, bare = true)
+                                        QualityCatalogIcon(species.iconPath, species.quality, 58.dp)
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
@@ -1226,16 +1226,7 @@ private fun RecognitionResultCard(
             .padding(11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tokens.surface2)
-                    .border(1.dp, tokens.line.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                CatalogIcon(selected.iconPath, 36.dp, bare = true)
-            }
+            QualityCatalogIcon(selected.iconPath, selected.quality, 42.dp, shape = RoundedCornerShape(12.dp))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

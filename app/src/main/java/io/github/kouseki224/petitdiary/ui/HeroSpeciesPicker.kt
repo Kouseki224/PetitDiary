@@ -56,7 +56,7 @@ import io.github.kouseki224.petitdiary.data.Category
 import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
-import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.pressClickable
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
 import io.github.kouseki224.petitdiary.ui.theme.pillShape
@@ -262,7 +262,7 @@ fun HeroSpeciesPickerSheet(
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CatalogIcon(species.iconPath, 58.dp, bare = true)
+                                QualityCatalogIcon(species.iconPath, species.quality, 58.dp)
                                 if (selected) {
                                     Box(
                                         Modifier

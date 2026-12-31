@@ -75,7 +75,7 @@ import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.recognition.ManualRadiantAnalysis
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
-import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.SpeciesRow
 import io.github.kouseki224.petitdiary.ui.components.rememberSpeciesList
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
@@ -279,7 +279,13 @@ fun RecordSheet(
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CatalogIcon(selected?.iconPath, 22.dp, bare = true)
+                    QualityCatalogIcon(
+                        selected?.iconPath,
+                        selected?.quality,
+                        22.dp,
+                        iconSize = 18.dp,
+                        shape = RoundedCornerShape(7.dp),
+                    )
                     Spacer(Modifier.size(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("已选图鉴物种", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted)
@@ -433,6 +439,9 @@ fun RecordSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .pressClickable(enabled = !shotLoading && !shotAnalyzing, pressedScale = 0.985f) {
+                            shotLauncher.launch("image/*")
+                        }
                         .clip(tileShape())
                         .background(tokens.surface2)
                         .border(1.dp, tokens.line.copy(alpha = 0.8f), tileShape())

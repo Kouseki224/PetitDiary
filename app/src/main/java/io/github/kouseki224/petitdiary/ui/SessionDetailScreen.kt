@@ -58,10 +58,10 @@ import io.github.kouseki224.petitdiary.data.HarvestEventEntity
 import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
-import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.EmptyHint
 import io.github.kouseki224.petitdiary.ui.components.QualityBadge
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.RadiantRecordBadge
 import io.github.kouseki224.petitdiary.ui.components.SubHeader
 import io.github.kouseki224.petitdiary.ui.components.ThemeMotif
@@ -329,9 +329,13 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                                         color = MaterialTheme.colorScheme.outline,
                                     )
                                 }
+                                val species = event.speciesId?.let { catalog.byId(it) }
                                 EventRow(
                                     event = event,
-                                    iconPath = event.speciesId?.let { catalog.byId(it) }?.iconPath,
+                                    iconPath = species?.iconPath,
+                                    quality = event.quality.takeIf { it != Quality.UNKNOWN }
+                                        ?: species?.quality
+                                        ?: Quality.UNKNOWN,
                                     selected = event.id in selectedIds,
                                     onToggleSelect = {
                                         selectedIds = if (event.id in selectedIds) selectedIds - event.id else selectedIds + event.id
@@ -426,6 +430,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun EventRow(
     event: HarvestEventEntity,
     iconPath: String?,
+    quality: String,
     selected: Boolean,
     onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
@@ -449,7 +454,7 @@ private fun EventRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(38.dp),
         )
-        CatalogIcon(iconPath, 34.dp)
+        QualityCatalogIcon(iconPath, quality, 34.dp)
         Spacer(Modifier.size(9.dp))
         Column(Modifier.weight(1f)) {
             Text(

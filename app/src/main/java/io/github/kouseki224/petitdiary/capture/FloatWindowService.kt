@@ -217,10 +217,10 @@ class FloatWindowService : Service() {
             gravity = Gravity.TOP or Gravity.START
             applyPosition(this)
         }
-        applyConfigTo(p)
         params = p
         val root = buildView()
         capsule = root
+        applyConfigTo(p)
         runCatching { wm?.addView(root, p) }
             .onFailure {
                 ServiceLocator.setFloatVisible(false)
@@ -282,6 +282,7 @@ class FloatWindowService : Service() {
         initColors()
         val root = buildView()
         capsule = root
+        applyConfigTo(p)
         applyExpandedState()
         builtThemeKey = themeKey()
         runCatching { mgr.addView(root, p) }
@@ -599,13 +600,15 @@ class FloatWindowService : Service() {
                 val alpha = (0.3f + f.coerceIn(0f, 1f) * 0.7f).coerceIn(0.3f, 1f)
                 opacityValue.text = "${(alpha * 100).roundToInt()}%"
                 val p = params
-                if (p != null) {
-                    p.alpha = if (ServiceLocator.settings.floatClickThrough && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (p != null && ServiceLocator.settings.floatClickThrough) {
+                    p.alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         alpha.coerceAtMost(0.8f)
                     } else {
                         alpha
                     }
                     runCatching { wm?.updateViewLayout(capsule, p) }
+                } else {
+                    capsule?.alpha = alpha
                 }
             }
             onFinished = { f ->
@@ -1275,11 +1278,18 @@ class FloatWindowService : Service() {
     private fun applyConfigTo(p: WindowManager.LayoutParams) {
         val s = ServiceLocator.settings
         val userAlpha = s.floatAlpha.coerceIn(0.3f, 1f)
-        // Android 12+ 会拦截不透明度 > 80% 的非可信悬浮窗的穿透触摸，穿透模式下最高按 80% 显示
-        p.alpha = if (s.floatClickThrough && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            userAlpha.coerceAtMost(0.8f)
+        if (s.floatClickThrough) {
+            // Android 12+ 会拦截不透明度 > 80% 的非可信悬浮窗的穿透触摸，穿透模式下最高按 80% 显示
+            p.alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                userAlpha.coerceAtMost(0.8f)
+            } else {
+                userAlpha
+            }
+            capsule?.alpha = 1f
         } else {
-            userAlpha
+            // 窗口 alpha 低于 0.5 时系统会忽略悬浮窗触摸；交互模式保持窗口不透明，只降低内容 View 的 alpha
+            p.alpha = 1f
+            capsule?.alpha = userAlpha
         }
         p.flags = if (s.floatClickThrough) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -1569,8 +1579,9 @@ class FloatWindowService : Service() {
 
         private fun updateFromX(x: Float) {
             val r = 8f * density
-            val usable = (width - r * 2f).coerceAtLeast(1f)
-            fraction = ((x - r) / usable).coerceIn(0f, 1f)
+            val edge = r + density
+            val usable = (width - edge * 2f).coerceAtLeast(1f)
+            fraction = ((x - edge) / usable).coerceIn(0f, 1f)
             invalidate()
             onFraction?.invoke(fraction)
         }
@@ -1578,8 +1589,9 @@ class FloatWindowService : Service() {
         override fun onDraw(canvas: Canvas) {
             val cy = height / 2f
             val r = 8f * density
-            val x0 = r
-            val x1 = (width - r).coerceAtLeast(x0)
+            val edge = r + density
+            val x0 = edge
+            val x1 = (width - edge).coerceAtLeast(x0)
             val trackH = 4f * density
             paint.style = Paint.Style.FILL
             paint.color = trackColor

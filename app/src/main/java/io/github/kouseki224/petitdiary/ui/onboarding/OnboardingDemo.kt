@@ -47,8 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerHost
 import io.github.kouseki224.petitdiary.ui.components.RadiantShimmerOverlay
@@ -836,7 +838,11 @@ private fun DemoStatsContent(remaining: Float) {
                     HorizontalDivider(Modifier.padding(vertical = 2.dp), thickness = 0.7.dp, color = tokens.line.copy(alpha = 0.55f))
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CatalogIcon(speciesIcon(row.name), 42.dp)
+                    QualityCatalogIcon(
+                        speciesIcon(row.name),
+                        if (row.gold) Quality.GOLD else Quality.PURPLE,
+                        42.dp,
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

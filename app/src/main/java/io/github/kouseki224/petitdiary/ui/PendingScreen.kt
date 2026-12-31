@@ -54,6 +54,7 @@ import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.QualityCatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.EmptyHint
 import io.github.kouseki224.petitdiary.ui.components.RadiantRecordBadge
@@ -478,7 +479,7 @@ private fun CandidateRow(cand: Candidate, first: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CatalogIcon(cand.species.iconPath, 40.dp)
+        QualityCatalogIcon(cand.species.iconPath, cand.species.quality, 40.dp)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

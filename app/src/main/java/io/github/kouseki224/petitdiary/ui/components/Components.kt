@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -62,6 +63,7 @@ import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.ui.qualityCardStyle
 import io.github.kouseki224.petitdiary.ui.theme.QualityGold
 import io.github.kouseki224.petitdiary.ui.theme.QualityGray
 import io.github.kouseki224.petitdiary.ui.theme.QualityPurple
@@ -286,6 +288,30 @@ fun CatalogIcon(iconPath: String?, size: Dp, modifier: Modifier = Modifier, bare
     }
 }
 
+@Composable
+fun QualityCatalogIcon(
+    iconPath: String?,
+    quality: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = size - 6.dp,
+    shape: Shape = RoundedCornerShape(10.dp),
+) {
+    val tokens = LocalDiaryTokens.current
+    val effectiveQuality = quality?.takeIf { it.isNotBlank() } ?: Quality.UNKNOWN
+    val style = remember(effectiveQuality, tokens) { qualityCardStyle(effectiveQuality, tokens) }
+    Box(
+        modifier
+            .size(size)
+            .clip(shape)
+            .background(style.bg)
+            .border(1.dp, style.border, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CatalogIcon(iconPath, iconSize, bare = true)
+    }
+}
+
 fun qualityColor(quality: String): Color = when (quality) {
     Quality.GRAY -> QualityGray
     Quality.GOLD -> QualityGold
@@ -457,7 +483,7 @@ fun SpeciesRow(species: Species, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CatalogIcon(species.iconPath, 42.dp)
+        QualityCatalogIcon(species.iconPath, species.quality, 42.dp)
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
