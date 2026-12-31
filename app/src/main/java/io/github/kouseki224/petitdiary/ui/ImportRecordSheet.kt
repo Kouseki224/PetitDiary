@@ -130,7 +130,7 @@ internal fun ImportRecordSheet(
                         append("来源 UID ${pending.preview.sourceUid} 与当前档案 UID $currentUid 不一致。")
                         append("仍导入当前档案会混合两份记录，请先确认文件来源。")
                         if (pending.targetDisplay.isDefault && sourceProfile == null) {
-                            append("\n当前为默认档案：新建来源档案时，默认档案已有记录会一并迁入新档案。")
+                            append("\n当前为默认档案：新建来源档案时，默认档案已有记录与留影会一并迁入新档案。")
                         }
                         if (captureActive) {
                             append("\n正在记录中：停止记录后才能新建或切换档案，当前仍可直接导入。")

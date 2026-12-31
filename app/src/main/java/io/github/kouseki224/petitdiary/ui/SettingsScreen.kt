@@ -318,9 +318,14 @@ fun SettingsScreen(
         if (!switchToSource) {
             val currentActive = accounts.activeAccount
             if (currentActive != pending.targetHash) {
+                val currentDisplay = accounts.accountDisplay(currentActive)
                 pendingImport = pending.copy(
                     targetHash = currentActive,
-                    targetDisplay = accounts.accountDisplay(currentActive),
+                    targetDisplay = currentDisplay,
+                    sourceProfile = pending.preview.sourceUid
+                        .takeIf { it.isNotBlank() }
+                        ?.let { accounts.profileHashForUid(it) }
+                        ?.let { accounts.accountDisplay(it) },
                 )
                 importError = "当前档案已切换，已更新目标档案，请确认后重试"
                 return
