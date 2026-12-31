@@ -45,7 +45,6 @@
 | `app/src/main/assets/catalog/icons/*.webp` | 物种图标（317 个文件） | 2,984,832 B | 参考星布谷地 BWIKI 等公开图鉴资料整理；游戏图标素材，不逐个列哈希 |
 | `app/src/main/assets/theme/*.webp` | 主题角色/树图片（7 个文件） | 49,776 B | 参考星布谷地 BWIKI 等公开角色立绘/花树资料裁切整理 |
 | `app/src/main/assets/samples/ref-full.png`、`ref-toast.png` | 离线识别测试样张（2 个文件） | 407,315 B | 游戏画面截图，仅用于本机调试与测试 |
-| `app/src/main/assets/samples/ref-full.png`、`ref-toast.png` | 离线识别测试样张（2 个文件） | 407,315 B | 游戏画面截图，仅用于本机调试与测试 |
 
 复核模型哈希：
 
