@@ -32,11 +32,11 @@
 
 ## 下载与安装
 
-目前可从源码构建；正式发布后将在 GitHub Releases 提供 APK、SHA-256 与更新说明。
+正式版本通过 GitHub Releases 发布，仅提供 `arm64-v8a`（Android 10+）APK、SHA-256 与更新说明。
 
 | 渠道 | 说明 |
 | --- | --- |
-| [GitHub Releases](https://github.com/Kouseki224/PetitDiary/releases) | 正式版本 APK（待发布） |
+| [GitHub Releases](https://github.com/Kouseki224/PetitDiary/releases) | 下载最新正式版 APK、SHA-256 与更新说明 |
 | 源码构建 | 见 [docs/BUILD.md](docs/BUILD.md)，需要 JDK 17、Android SDK 37 与 Python 3（资产校验脚本） |
 
 > 仓库不包含签名密钥；自行构建的 APK 使用你自己的签名。Release APK 与 Debug APK 签名不同，不能直接覆盖安装，请按发布说明操作。

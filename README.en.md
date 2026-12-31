@@ -29,6 +29,10 @@ A local-first harvest diary and collection companion for *Petit Planet* (星布�
 - License: AGPL-3.0-only
 - Scope: screen recognition and local records only; no auto-clicking, no reading, injecting, or modifying game process memory or network packets
 
+## Download
+
+Official builds are published on [GitHub Releases](https://github.com/Kouseki224/PetitDiary/releases), with an `arm64-v8a` (Android 10+) APK, SHA-256 and release notes. To build from source, see [docs/BUILD.md](docs/BUILD.md).
+
 ## Features
 
 - **Local recognition & records**
