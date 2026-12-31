@@ -1254,14 +1254,6 @@ private fun F2InlineDayCard(
     }
 }
 
-private val F2SunPaperInkLight = Color(0xFF4A3220)
-private val F2SunPaperInkDark = Color(0xFFF8EBD8)
-private val F2SunPaperTopLight = Color(0xFFFFF8EA)
-private val F2SunPaperBottomLight = Color(0xFFFFF3DC)
-private val F2SunPaperTopDark = Color(0xFF2B241B)
-private val F2SunPaperBottomDark = Color(0xFF332A1E)
-private val F2SunStarLight = Color(0xFFB87316)
-private val F2SunStarDark = Color(0xFFFFD166)
 
 // 焕彩芯片的描边跑马灯改用品质色渐变
 private fun radiantMarqueeColors(quality: String): List<Color> = when (quality) {
@@ -1278,42 +1270,26 @@ private fun F2DailySpeciesChip(
 ) {
     val qc = f2Quality(species.quality)
     if (species.radiantCount > 0) {
-        val sweep = LocalStatsRadiantSweep.current
         val marquee = remember(species.quality) { radiantMarqueeColors(species.quality) }
         val shape = RoundedCornerShape(10.dp)
-        val paperTop = if (dark) F2SunPaperTopDark else F2SunPaperTopLight
-        val paperBottom = if (dark) F2SunPaperBottomDark else F2SunPaperBottomLight
-        val inkColor = if (dark) F2SunPaperInkDark else F2SunPaperInkLight
-        val starColor = if (dark) F2SunStarDark else F2SunStarLight
+        val tokens = LocalDiaryTokens.current
+        val bgBrush = remember(tokens) {
+            Brush.linearGradient(listOf(tokens.pinkSoft, tokens.lilacSoft, tokens.skySoft))
+        }
+        val inkColor = MaterialTheme.colorScheme.onSurface
         Box(
             Modifier
-                .shadow(2.dp, shape, ambientColor = Color(0x1F785014), spotColor = Color(0x1F785014))
+                .shadow(2.dp, shape, ambientColor = tokens.ink.copy(alpha = 0.10f), spotColor = tokens.ink.copy(alpha = 0.10f))
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(paperTop, paperBottom)), shape),
+                .background(bgBrush, shape),
         ) {
-            StatsSunPaperOverlay(marquee, Modifier.matchParentSize())
+            val starColor = if (dark) Color(0xFFFFD166) else Color(0xFFB87316)
+            StatsRadiantChipOverlay(marquee, qc, starColor, Modifier.matchParentSize())
             Row(
                 Modifier.padding(start = 7.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    AppIcons.Sparkle,
-                    null,
-                    Modifier
-                        .size(10.dp)
-                        .graphicsLayer {
-                            val p = sweep?.value ?: -1f
-                            if (p >= 0f) {
-                                val wave = (sin(p * 4f * PI.toFloat()) + 1f) * 0.5f
-                                rotationZ = 18f * wave
-                                val sc = 0.86f + 0.28f * wave
-                                scaleX = sc
-                                scaleY = sc
-                                alpha = 0.82f + 0.18f * wave
-                            }
-                        },
-                    tint = starColor,
-                )
+                Spacer(Modifier.width(10.dp))
                 Spacer(Modifier.width(4.dp))
                 Box(
                     Modifier
