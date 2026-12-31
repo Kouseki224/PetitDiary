@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -171,6 +172,14 @@ fun SettingsScreen(
         announcementUnread = AnnouncementRepository.cached(context)
             .count { !AnnouncementRepository.isRead(context, it) }
     }
+    val lifecycleState = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
+    val usageGranted = remember(lifecycleState) { io.github.kouseki224.petitdiary.util.UsageAccess.isGranted(context) }
+    LaunchedEffect(usageGranted) { if (usageGranted) showUsageGuide = false }
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState == androidx.lifecycle.Lifecycle.State.RESUMED) {
+            autoSelfNick = settings.autoSelfNickname
+        }
+    }
 
     val importRecordLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -260,6 +269,7 @@ fun SettingsScreen(
     val toggleAutoPause: (Boolean) -> Unit = { want ->
         autoPause = want
         settings.autoPause = want
+        if (!want) ServiceLocator.controller.setAutoPaused(false)
     }
     fun turnOffAutoUidForManual(): Boolean {
         if (!settings.autoUidDetect) return false
@@ -282,6 +292,7 @@ fun SettingsScreen(
     val toggleFloat: (Boolean) -> Unit = { want ->
         floatEnabled = want
         settings.floatEnabled = want
+        ServiceLocator.notifyFloatConfigChanged()
         io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, want)
     }
     val toggleRadiantShot: (Boolean) -> Unit = { want ->
@@ -329,8 +340,7 @@ fun SettingsScreen(
         ) {
             Spacer(Modifier.height(8.dp))
             SettingsHeader()
-            Spacer(Modifier.height(9.dp))
-
+            GroupTitle("账号与档案", "ACCOUNT", topPadding = 9.dp)
             AccountHeroCard(
                 style = uiStyle,
                 accounts = accountItems,
@@ -347,7 +357,7 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "不同游戏账号会自动分档保存，记录、图鉴、统计与焕彩留影互不影响；点上方「编辑」可修改名称/UID 或删除档案。",
+                "不同游戏档案分开保存，记录、图鉴、统计与焕彩留影互不影响；点上方「编辑」可修改名称/UID 或删除档案。",
                 fontSize = 9.5.sp,
                 lineHeight = 14.sp,
                 color = tokens.muted,
@@ -356,9 +366,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             DiaryCard(contentPadding = 6.dp) {
                 SettingSwitch(
-                    AppIcons.Shield,
+                    AppIcons.IdCard,
                     "自动识别游戏账号",
-                    if (autoUidDetect) "回到主界面或切换账号时识别右下角 UID" else "已关闭，不再扫描右下角 UID",
+                    if (autoUidDetect) "回到主界面或切换账号时识别右下角 UID · 略耗电"
+                    else "默认关闭 · 不扫描右下角 UID，可手动选择档案",
                     autoUidDetect,
                 ) { on ->
                     autoUidDetect = on
@@ -366,13 +377,36 @@ fun SettingsScreen(
                     ServiceLocator.controller.onAutoUidSettingChanged()
                     Toast.makeText(
                         context,
-                        if (on) "已开启自动识别账号" else "已关闭自动识别，可手动切换档案",
+                        if (on) "已开启自动识别账号（略耗电）" else "已关闭自动识别，可手动切换档案",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                SettingSwitch(
+                    AppIcons.User,
+                    "自动读取本机昵称",
+                    when {
+                        settings.manualSelfNickname.isNotBlank() ->
+                            "已手动设置昵称「${settings.manualSelfNickname}」；自动读取仅在清空手动昵称后生效"
+                        !autoSelfNickEnabled && settings.selfNickname.isNotBlank() ->
+                            "自动读取已关闭；已保存昵称「${settings.selfNickname}」仍用于过滤，可在下方清除"
+                        settings.selfNickname.isNotBlank() ->
+                            "当前昵称「${settings.selfNickname}」· 用于过滤自己的名字，避免误计入收获"
+                        autoSelfNickEnabled -> "打开游戏菜单时自动识别顶栏昵称，仅保存在本机"
+                        else -> "默认关闭 · 不读取游戏菜单昵称，可手动填写"
+                    },
+                    autoSelfNickEnabled,
+                ) { on ->
+                    autoSelfNickEnabled = on
+                    settings.autoSelfNicknameEnabled = on
+                    Toast.makeText(
+                        context,
+                        if (on) "已开启自动读取本机昵称" else "已关闭自动读取本机昵称",
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
             }
-            Spacer(Modifier.height(10.dp))
 
+            GroupTitle("快捷开关", "QUICK")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickToggleTile(
                     modifier = Modifier.weight(1f),
@@ -388,21 +422,7 @@ fun SettingsScreen(
                 QuickToggleTile(
                     modifier = Modifier.weight(1f),
                     style = uiStyle,
-                    icon = AppIcons.Float,
-                    title = "悬浮窗",
-                    subtitle = "浮在游戏上方",
-                    checked = floatEnabled,
-                    tint = tokens.skySoft,
-                    iconBg = tokens.sky,
-                    iconTint = Color.White,
-                ) { toggleFloat(!floatEnabled) }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickToggleTile(
-                    modifier = Modifier.weight(1f),
-                    style = uiStyle,
-                    icon = AppIcons.Star,
+                    icon = AppIcons.Camera,
                     title = "焕彩截图",
                     subtitle = "焕彩时自动留图",
                     checked = radiantScreenshotEnabled,
@@ -410,17 +430,6 @@ fun SettingsScreen(
                     iconBg = tokens.butter,
                     iconTint = tokens.stopInk,
                 ) { toggleRadiantShot(!radiantScreenshotEnabled) }
-                QuickToggleTile(
-                    modifier = Modifier.weight(1f),
-                    style = uiStyle,
-                    icon = AppIcons.Volume,
-                    title = "咬钩辅助",
-                    subtitle = "增强记录准确度(实验性)",
-                    checked = biteAudioEnabled,
-                    tint = tokens.lilacSoft,
-                    iconBg = tokens.lilac,
-                    iconTint = Color.White,
-                ) { toggleBiteAudio(!biteAudioEnabled) }
             }
 
             GroupTitle("外观与主题", "APPEARANCE")
@@ -436,19 +445,37 @@ fun SettingsScreen(
             GroupTitle("记录与识别", "RECORD")
             GroupCard {
                 SettingRow(
-                    AppIcons.Shield, "屏幕捕获授权",
+                    AppIcons.Display, "屏幕捕获授权",
                     if (captureActive) "已授权，正在识别画面" else "尚未开启屏幕录制",
                     if (captureActive) "运行中" else "未启动",
                     ok = captureActive,
                 )
+
+                SettingSwitch(
+                    AppIcons.Pause,
+                    "切后台自动暂停",
+                    "离开游戏自动暂停识别，切回游戏自动恢复",
+                    autoPause,
+                ) { on -> toggleAutoPause(on) }
+                if (autoPause) {
+                    SettingRow(
+                        AppIcons.Shield,
+                        "自动暂停权限",
+                        "用于判断你是否离开了游戏",
+                        if (usageGranted) "已授权" else "去开启",
+                        ok = usageGranted,
+                        chevron = !usageGranted,
+                        onClick = if (usageGranted) null else ({
+                            usageGuideAppInfoFirst = io.github.kouseki224.petitdiary.util.UsageAccess.shouldGuideAppInfoFirst(context)
+                            showUsageGuide = true
+                        }),
+                    )
+                }
                 SettingRow(
                     AppIcons.Scan, "识别区域",
                     "框选游戏里出现收获提示的位置",
                     "调整", chevron = true,
                 ) { nav.go(Screen.Calibrate) }
-                SettingRow(AppIcons.Test, "离线识别测试", "用截图或录屏检查识别效果", "去测试", chevron = true) {
-                    nav.go(Screen.SampleTest)
-                }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingIcon(AppIcons.Game)
@@ -479,7 +506,7 @@ fun SettingsScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingIcon(AppIcons.Sliders)
+                        SettingIcon(AppIcons.Timer)
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("识别频率", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
@@ -540,46 +567,7 @@ fun SettingsScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingIcon(AppIcons.Sliders)
-                        Spacer(Modifier.size(10.dp))
-                        Column {
-                            Text("时鱼汤熟练度", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
-                            Text("选择熟练度，用于估算今日收益", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            SettingsRepository.SOUP_BEGINNER to "入门",
-                            SettingsRepository.SOUP_PROFICIENT to "掌握",
-                            SettingsRepository.SOUP_SKILLED to "熟练",
-                            SettingsRepository.SOUP_PERFECT to "完美",
-                        ).forEach { (id, label) ->
-                            ThemeChip(label, soupTier == id) {
-                                soupTier = id
-                                settings.soupTier = id
-                            }
-                        }
-                    }
-                }
-                val lifecycleState = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
-                val usageGranted = remember(lifecycleState) { io.github.kouseki224.petitdiary.util.UsageAccess.isGranted(context) }
-                LaunchedEffect(usageGranted) { if (usageGranted) showUsageGuide = false }
-                SettingRow(
-                    AppIcons.Shield,
-                    "自动暂停权限",
-                    "用于判断你是否离开了游戏",
-                    if (usageGranted) "已授权" else "去开启",
-                    ok = usageGranted,
-                    chevron = !usageGranted,
-                    onClick = if (usageGranted) null else ({
-                        usageGuideAppInfoFirst = io.github.kouseki224.petitdiary.util.UsageAccess.shouldGuideAppInfoFirst(context)
-                        showUsageGuide = true
-                    }),
-                )
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingIcon(AppIcons.Game)
+                        SettingIcon(AppIcons.Package)
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("游戏包名", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
@@ -597,6 +585,140 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                SettingRow(AppIcons.Test, "离线识别测试", "用截图或录屏检查识别效果", "去测试", chevron = true) {
+                    nav.go(Screen.SampleTest)
+                }
+            }
+
+            GroupTitle("悬浮窗与通知", "FLOAT")
+            GroupCard {
+                SettingSwitch(
+                    AppIcons.Float, "悬浮窗",
+                    "浮在游戏上方显示实时数据，并提供快捷启停与透明度调整",
+                    floatEnabled,
+                ) { on -> toggleFloat(on) }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SettingIcon(AppIcons.Opacity)
+                        Spacer(Modifier.size(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("悬浮窗透明度", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
+                            Text("${(floatAlpha * 100).roundToInt()}% · 越低越不挡画面", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${(floatAlpha * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.W700)
+                            Spacer(Modifier.width(6.dp))
+                            ResetDefaultChip(enabled = floatAlpha != 1f) {
+                                floatAlpha = 1f
+                                settings.floatAlpha = 1f
+                                if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
+                                    io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
+                                }
+                            }
+                        }
+                    }
+                    DiarySlider(
+                        value = floatAlpha,
+                        range = 0.3f..1f,
+                        onValueChange = {
+                            floatAlpha = (it.coerceIn(0.3f, 1f) * 100).roundToInt() / 100f
+                            settings.floatAlpha = floatAlpha
+                        },
+                        onValueChangeFinished = {
+                            if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
+                                io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
+                            }
+                        },
+                        ticks = listOf("30%", "50%", "100%"),
+                        toFraction = ::floatAlphaToSliderFraction,
+                        fromFraction = ::sliderFractionToFloatAlpha,
+                    )
+                }
+                SettingSwitch(
+                    AppIcons.Eye, "记录时自动显示悬浮窗",
+                    "开始记录自动出现，停止后保留以便快速再次开始（需悬浮窗权限）",
+                    floatAutoFollow,
+                ) { on ->
+                    floatAutoFollow = on
+                    settings.floatAutoFollowCapture = on
+                    if (on && captureActive && android.provider.Settings.canDrawOverlays(context)) {
+                        floatEnabled = true
+                        settings.floatEnabled = true
+                        ServiceLocator.notifyFloatConfigChanged()
+                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
+                    }
+                }
+                SettingSwitch(
+                    AppIcons.Tap, "点击穿透",
+                    "开启后点击会穿透到游戏，长按悬浮窗可拖动",
+                    floatClickThrough,
+                ) {
+                    floatClickThrough = it
+                    settings.floatClickThrough = it
+                    if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
+                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
+                    }
+                }
+                SettingRow(
+                    AppIcons.Drag, "悬浮窗位置",
+                    "长按悬浮窗拖动调整位置",
+                    if (floatEnabled) "重置" else "需要先开启",
+                ) {
+                    settings.floatX = 0.5f
+                    settings.floatY = 0.10f
+                    if (floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
+                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
+                    }
+                    Toast.makeText(context, "已重置到正中上方", Toast.LENGTH_SHORT).show()
+                }
+                SettingSwitch(
+                    AppIcons.Bolt, "常驻通知栏快捷控制",
+                    "在通知栏快速开始/停止记录、开关悬浮窗（需通知权限）",
+                    quickControlsEnabled,
+                ) { on ->
+                    if (!on) {
+                        quickControlsEnabled = false
+                        settings.quickControlsEnabled = false
+                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, false)
+                    } else if (Build.VERSION.SDK_INT >= 33 &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        quickControlsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        quickControlsEnabled = true
+                        settings.quickControlsEnabled = true
+                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, true)
+                    }
+                }
+            }
+
+            GroupTitle("焕彩体验", "RADIANT")
+            GroupCard {
+                SettingSwitch(
+                    AppIcons.Camera, "焕彩截图",
+                    "焕彩出现时自动保存整屏截图到相册「种星日记」",
+                    radiantScreenshotEnabled,
+                ) { on -> toggleRadiantShot(on) }
+                SettingSwitch(
+                    AppIcons.Bell, "焕彩提示通知",
+                    "发现焕彩时提醒；开启焕彩截图时会同步告知保存结果",
+                    radiantNotifyEnabled,
+                ) { on ->
+                    if (on) {
+                        showRadiantNotifyDialog = true
+                    } else {
+                        radiantNotifyEnabled = false
+                        settings.radiantNotifyEnabled = false
+                        Toast.makeText(context, "焕彩提示通知已关闭", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(
+                        "焕彩标记与统计始终开启；截图和通知可独立关闭，随时可在设置调整。",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             GroupTitle("昵称与过滤", "IDENTITY")
@@ -606,25 +728,18 @@ fun SettingsScreen(
                         SettingIcon(AppIcons.Edit)
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("自动读取本机昵称", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
+                            Text("手动昵称", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
                             Text(
-                                if (settings.selfNickname.isNotBlank()) "当前昵称「${settings.selfNickname}」· 不会把你自己计入收获"
-                                else "打开游戏菜单时自动识别，仅保存在本机",
+                                when {
+                                    settings.manualSelfNickname.isNotBlank() ->
+                                        "当前使用手动昵称「${settings.manualSelfNickname}」· 用于过滤自己的名字，避免误计入收获"
+                                    settings.selfNickname.isNotBlank() ->
+                                        "当前昵称「${settings.selfNickname}」· 用于过滤自己的名字，避免误计入收获"
+                                    else -> "填写自己的游戏昵称，用于过滤自己的名字，避免被误计入收获"
+                                },
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable {
-                                    val next = !autoSelfNickEnabled
-                                    autoSelfNickEnabled = next
-                                    settings.autoSelfNicknameEnabled = next
-                                }
-                                .padding(3.dp),
-                        ) {
-                            DiaryMiniSwitch(autoSelfNickEnabled, tokens.primary, MaterialTheme.colorScheme.outline)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -648,7 +763,13 @@ fun SettingsScreen(
                                     settings.manualSelfNickname = n
                                     selfNickInput = n
                                     autoSelfNick = settings.autoSelfNickname
-                                    Toast.makeText(context, if (n.isBlank()) "已清除手动昵称，改用自动读取" else "本机昵称已保存", Toast.LENGTH_SHORT).show()
+                                    val msg = when {
+                                        n.isNotBlank() -> "本机昵称已保存"
+                                        autoSelfNickEnabled && autoSelfNick.isNotBlank() -> "已清除手动昵称，改用自动读取"
+                                        autoSelfNick.isNotBlank() -> "已清除手动昵称，继续使用已保存的自动昵称"
+                                        else -> "已清除手动昵称"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -656,7 +777,13 @@ fun SettingsScreen(
                     if (autoSelfNick.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("自动读取：$autoSelfNick", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Text(
+                                if (autoSelfNickEnabled) "自动读取：$autoSelfNick"
+                                else "自动读取已关闭 · 已保存昵称：$autoSelfNick",
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
                             Text(
                                 "清除自动",
                                 fontSize = 11.sp,
@@ -672,15 +799,22 @@ fun SettingsScreen(
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
+                    } else if (!autoSelfNickEnabled) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "自动读取已关闭；可开启自动读取，或直接填写上方手动昵称",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingIcon(AppIcons.Trash)
+                        SettingIcon(AppIcons.Filter)
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("额外跳过名单", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
-                            Text("名单里的昵称不会计入收获", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("兜底：好友捕获的提醒被误计入自己收获时，用名单跳过", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -747,119 +881,46 @@ fun SettingsScreen(
                 }
             }
 
-            GroupTitle("辅助与悬浮", "ASSIST")
+            GroupTitle("收益估算", "PROFIT")
             GroupCard {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingIcon(AppIcons.Sliders)
+                        SettingIcon(AppIcons.Coins)
                         Spacer(Modifier.size(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("悬浮窗透明度", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
-                            Text("${(floatAlpha * 100).roundToInt()}% · 越低越不挡画面", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column {
+                            Text("时鱼汤熟练度", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
+                            Text("用于首页与统计的今日收益估算", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${(floatAlpha * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.W700)
-                            Spacer(Modifier.width(6.dp))
-                            ResetDefaultChip(enabled = floatAlpha != 1f) {
-                                floatAlpha = 1f
-                                settings.floatAlpha = 1f
-                                if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
-                                    io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                                }
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            SettingsRepository.SOUP_BEGINNER to "入门",
+                            SettingsRepository.SOUP_PROFICIENT to "掌握",
+                            SettingsRepository.SOUP_SKILLED to "熟练",
+                            SettingsRepository.SOUP_PERFECT to "完美",
+                        ).forEach { (id, label) ->
+                            ThemeChip(label, soupTier == id) {
+                                soupTier = id
+                                settings.soupTier = id
                             }
                         }
                     }
-                    DiarySlider(
-                        value = floatAlpha,
-                        range = 0.3f..1f,
-                        onValueChange = {
-                            floatAlpha = (it.coerceIn(0.3f, 1f) * 100).roundToInt() / 100f
-                            settings.floatAlpha = floatAlpha
-                        },
-                        onValueChangeFinished = {
-                            if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
-                                io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                            }
-                        },
-                        ticks = listOf("30%", "50%", "100%"),
-                        toFraction = ::floatAlphaToSliderFraction,
-                        fromFraction = ::sliderFractionToFloatAlpha,
-                    )
                 }
+            }
+
+            GroupTitle("实验与调试", "ADVANCED")
+            GroupCard {
                 SettingSwitch(
-                    AppIcons.Float, "记录时自动显示悬浮窗",
-                    "开始记录自动出现，停止后保留以便快速再次开始（需悬浮窗权限）",
-                    floatAutoFollow,
-                ) { on ->
-                    floatAutoFollow = on
-                    settings.floatAutoFollowCapture = on
-                    if (on && captureActive && android.provider.Settings.canDrawOverlays(context)) {
-                        floatEnabled = true
-                        settings.floatEnabled = true
-                        ServiceLocator.notifyFloatConfigChanged()
-                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                    }
-                }
-                SettingSwitch(
-                    AppIcons.Float, "点击穿透",
-                    "开启后点击会穿透到游戏，长按悬浮窗可拖动",
-                    floatClickThrough,
-                ) {
-                    floatClickThrough = it
-                    settings.floatClickThrough = it
+                    AppIcons.Volume, "咬钩音频辅助",
+                    "实验性功能 · 通过系统音频识别咬钩声，增强记录准确度（需录音权限）",
+                    biteAudioEnabled,
+                ) { on -> toggleBiteAudio(on) }
+                SettingSwitch(AppIcons.Wrench, "调试详情面板", "在悬浮窗里查看识别详情，排查问题时用", debugMode) { on ->
+                    debugMode = on
+                    settings.debugMode = on
                     if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
                         io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                    }
-                }
-                SettingRow(
-                    AppIcons.Drag, "悬浮窗位置",
-                    "长按悬浮窗拖动调整位置",
-                    if (floatEnabled) "重置" else "需要先开启",
-                ) {
-                    settings.floatX = 0.5f
-                    settings.floatY = 0.10f
-                    if (floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
-                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                    }
-                    Toast.makeText(context, "已重置到正中上方", Toast.LENGTH_SHORT).show()
-                }
-                SettingSwitch(
-                    AppIcons.Bell, "常驻通知栏快捷控制",
-                    "在通知栏快速开始/停止记录、开关悬浮窗（需通知权限）",
-                    quickControlsEnabled,
-                ) { on ->
-                    if (!on) {
-                        quickControlsEnabled = false
-                        settings.quickControlsEnabled = false
-                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, false)
-                    } else if (Build.VERSION.SDK_INT >= 33 &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        quickControlsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        quickControlsEnabled = true
-                        settings.quickControlsEnabled = true
-                        io.github.kouseki224.petitdiary.capture.QuickControlService.sync(context, true)
-                    }
-                }
-                SettingSwitch(AppIcons.Test, "调试详情面板", "在悬浮窗里查看识别详情，排查问题时用", debugMode) {
-                    debugMode = it
-                    settings.debugMode = it
-                    if (settings.floatEnabled && android.provider.Settings.canDrawOverlays(context)) {
-                        io.github.kouseki224.petitdiary.capture.FloatWindowService.sync(context, true)
-                    }
-                }
-                SettingSwitch(
-                    AppIcons.Bell, "焕彩提示通知",
-                    "发现焕彩时发一条通知提醒你",
-                    radiantNotifyEnabled,
-                ) { on ->
-                    if (on) {
-                        showRadiantNotifyDialog = true
-                    } else {
-                        radiantNotifyEnabled = false
-                        settings.radiantNotifyEnabled = false
-                        Toast.makeText(context, "焕彩提示通知已关闭", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -899,7 +960,7 @@ fun SettingsScreen(
                 DataActionTile(
                     modifier = Modifier.weight(1f),
                     style = uiStyle,
-                    icon = AppIcons.Book,
+                    icon = AppIcons.Flag,
                     title = "公平运营声明",
                     subtitle = "了解使用约定",
                     tint = tokens.lilacSoft,
@@ -909,14 +970,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             GroupCard {
                 SettingRow(
-                    AppIcons.Bell,
+                    AppIcons.Megaphone,
                     "最新公告",
                     "项目动态、维护通知与使用提示",
                     if (announcementUnread > 0) "$announcementUnread 条未读" else "查看",
                     chevron = true,
                 ) { showAnnouncements = true }
                 SettingRow(
-                    AppIcons.Download,
+                    AppIcons.Refresh,
                     "检查更新",
                     "当前版本 v${BuildConfig.VERSION_NAME} · 从 GitHub Releases 获取",
                     if (UpdateManager.isConfigured) "检查" else "未配置",
@@ -945,14 +1006,14 @@ fun SettingsScreen(
             GroupTitle("使用指引", "GUIDE")
             GroupCard {
                 SettingRow(
-                    AppIcons.Book,
+                    AppIcons.Compass,
                     "首次启动引导",
                     "重新查看欢迎、权限与体验设置",
                     "重新查看",
                     chevron = true,
                 ) { onReplayOnboarding() }
                 SettingRow(
-                    AppIcons.Sparkle,
+                    AppIcons.Home,
                     "首页导览",
                     "重播主题入口与开始记录提示",
                     "重播",
@@ -1117,6 +1178,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "发现焕彩个体会发一条通知提醒你，需要允许通知权限。\n\n" +
+                        "即使关闭此开关，只要开启「焕彩截图」，保存结果仍会通过通知和 Toast 提醒。\n\n" +
                         "焕彩记录和统计始终开启，不依赖这个开关。",
                     fontSize = 13.sp,
                 )
@@ -1218,11 +1280,11 @@ private fun SettingsHeader() {
 }
 
 @Composable
-private fun GroupTitle(text: String, kicker: String? = null) {
+private fun GroupTitle(text: String, kicker: String? = null, topPadding: Dp = 15.dp) {
     val tokens = LocalDiaryTokens.current
     val bento = LocalUiStyle.current == UiStyle.BENTO
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, top = 15.dp, bottom = 7.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = topPadding, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!bento) {
@@ -1830,10 +1892,12 @@ private fun SettingIcon(icon: ImageVector) {
     val style = LocalUiStyle.current
     val shape = if (style == UiStyle.BENTO) RoundedCornerShape(11.dp) else CircleShape
     val (bg, fg) = when (icon) {
-        AppIcons.Float -> tokens.skySoft to tokens.sky
-        AppIcons.Test, AppIcons.Scan, AppIcons.Download, AppIcons.Upload -> tokens.butterSoft to tokens.gold
-        AppIcons.Bell, AppIcons.Sparkle, AppIcons.Game, AppIcons.Star, AppIcons.Volume -> tokens.accentSoft to tokens.accentColor
-        AppIcons.Shield, AppIcons.Book, AppIcons.Flag -> tokens.lilacSoft to tokens.lilac
+        AppIcons.Float, AppIcons.Opacity, AppIcons.Eye, AppIcons.Tap -> tokens.skySoft to tokens.sky
+        AppIcons.Test, AppIcons.Scan, AppIcons.Download, AppIcons.Upload, AppIcons.Sliders,
+        AppIcons.Timer, AppIcons.Package, AppIcons.Wrench, AppIcons.Coins -> tokens.butterSoft to tokens.gold
+        AppIcons.Bell, AppIcons.Sparkle, AppIcons.Game, AppIcons.Star, AppIcons.Volume,
+        AppIcons.Camera, AppIcons.Bolt, AppIcons.Megaphone, AppIcons.Refresh -> tokens.accentSoft to tokens.accentColor
+        AppIcons.Shield, AppIcons.Book, AppIcons.Flag, AppIcons.Compass, AppIcons.Display -> tokens.lilacSoft to tokens.lilac
         AppIcons.Play, AppIcons.Pause -> tokens.mintSoft to tokens.primary
         else -> tokens.primarySoft to tokens.primary
     }

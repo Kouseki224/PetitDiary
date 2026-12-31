@@ -9,23 +9,35 @@ class SettingsRepository private constructor(context: Context) {
 
     init {
         // 首次引入引导标记：在写入任何默认值前区分新安装与旧版本用户，避免旧用户升级后被重复引导
-        if (sp.getInt(KEY_ONBOARDING_VERSION, 0) < ONBOARDING_VERSION) {
-            val legacyUser = sp.contains(KEY_REGION_VERSION) || sp.contains(KEY_THEME) ||
-                sp.contains(KEY_ACCENT) || sp.contains(KEY_UI_STYLE) || sp.contains(KEY_AUTO_UID_DETECT) ||
-                sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED) || sp.contains(KEY_FLOAT_ENABLED) ||
-                sp.contains(KEY_FPS) || sp.contains(KEY_QUICK_CONTROLS_ENABLED)
+        val previousSetupVersion = sp.getInt(KEY_ONBOARDING_VERSION, 0)
+        if (previousSetupVersion < ONBOARDING_VERSION) {
             val editor = sp.edit().putInt(KEY_ONBOARDING_VERSION, ONBOARDING_VERSION)
-            if (legacyUser) {
-                if (!sp.contains(KEY_ONBOARDING_DONE)) editor.putBoolean(KEY_ONBOARDING_DONE, true)
-                if (!sp.contains(KEY_HOME_GUIDE_DONE)) editor.putBoolean(KEY_HOME_GUIDE_DONE, true)
-                // 旧版自动识别账号与焕彩截图默认值分别是开启/关闭，升级时保持原状态
-                if (!sp.contains(KEY_AUTO_UID_DETECT)) editor.putBoolean(KEY_AUTO_UID_DETECT, true)
-                if (!sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED)) editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, false)
-            } else {
-                editor.putBoolean(KEY_ONBOARDING_DONE, false)
-                editor.putBoolean(KEY_HOME_GUIDE_DONE, false)
-                editor.putBoolean(KEY_AUTO_UID_DETECT, false)
-                editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, true)
+            if (previousSetupVersion == 0) {
+                val legacyUser = sp.contains(KEY_REGION_VERSION) || sp.contains(KEY_THEME) ||
+                    sp.contains(KEY_ACCENT) || sp.contains(KEY_UI_STYLE) || sp.contains(KEY_AUTO_UID_DETECT) ||
+                    sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED) || sp.contains(KEY_FLOAT_ENABLED) ||
+                    sp.contains(KEY_FPS) || sp.contains(KEY_QUICK_CONTROLS_ENABLED)
+                if (legacyUser) {
+                    if (!sp.contains(KEY_ONBOARDING_DONE)) editor.putBoolean(KEY_ONBOARDING_DONE, true)
+                    if (!sp.contains(KEY_HOME_GUIDE_DONE)) editor.putBoolean(KEY_HOME_GUIDE_DONE, true)
+                    // 旧版自动识别账号、自动读取昵称与焕彩截图的默认值分别是开/开/关，升级时保持原状态
+                    if (!sp.contains(KEY_AUTO_UID_DETECT)) editor.putBoolean(KEY_AUTO_UID_DETECT, true)
+                    if (!sp.contains(KEY_AUTO_SELF_NICKNAME_ENABLED)) {
+                        editor.putBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, true)
+                    }
+                    if (!sp.contains(KEY_RADIANT_SCREENSHOT_ENABLED)) {
+                        editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, false)
+                    }
+                } else {
+                    editor.putBoolean(KEY_ONBOARDING_DONE, false)
+                    editor.putBoolean(KEY_HOME_GUIDE_DONE, false)
+                    editor.putBoolean(KEY_AUTO_UID_DETECT, false)
+                    editor.putBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, false)
+                    editor.putBoolean(KEY_RADIANT_SCREENSHOT_ENABLED, true)
+                }
+            } else if (!sp.contains(KEY_AUTO_SELF_NICKNAME_ENABLED)) {
+                // 引导版本升级：自动读取昵称与自动识别账号统一默认关闭
+                editor.putBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, false)
             }
             editor.apply()
         }
@@ -181,7 +193,7 @@ class SettingsRepository private constructor(context: Context) {
 
     // 本机游戏昵称：自动读取自手机菜单顶栏，手动填写优先；仅本机使用，不写日志/证据
     var autoSelfNicknameEnabled: Boolean
-        get() = sp.getBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, true)
+        get() = sp.getBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, false)
         set(value) = sp.edit().putBoolean(KEY_AUTO_SELF_NICKNAME_ENABLED, value).apply()
 
     var autoSelfNickname: String
@@ -268,7 +280,7 @@ class SettingsRepository private constructor(context: Context) {
         // 默认裁剪区域（按实机截图：左中下方收获弹窗带，避开左上方备忘录与右侧场景干扰）
         val DEFAULT_REGION = RegionRect(0.005f, 0.48f, 0.26f, 0.72f)
         private const val REGION_VERSION = 3
-        private const val ONBOARDING_VERSION = 1
+        private const val ONBOARDING_VERSION = 2
         private const val KEY_ONBOARDING_VERSION = "onboarding_version"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_HOME_GUIDE_DONE = "home_guide_done"

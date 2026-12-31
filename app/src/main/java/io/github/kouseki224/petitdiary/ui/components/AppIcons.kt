@@ -251,6 +251,120 @@ object AppIcons {
             stroke("M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"),
         )
     }
+    val IdCard: ImageVector by lazy {
+        icon(
+            "IdCard",
+            stroke("M4 5h16v14H4z"),
+            stroke("M8.2 9.2m-1.8 0a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0"),
+            stroke("M5.8 15c.4-1.6 1.3-2.4 2.4-2.4s2 .8 2.4 2.4"),
+            stroke("M13.5 9h4M13.5 12h4M13.5 15h2.5"),
+        )
+    }
+    val User: ImageVector by lazy {
+        icon(
+            "User",
+            stroke("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"),
+            stroke("M4.5 21c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"),
+        )
+    }
+    val Display: ImageVector by lazy {
+        icon(
+            "Display",
+            stroke("M3.5 5h17v11h-17z"),
+            stroke("M8 20h8M12 16v4"),
+            stroke("M7 10.5h10"),
+        )
+    }
+    val Timer: ImageVector by lazy {
+        icon(
+            "Timer",
+            stroke("M12 21a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z"),
+            stroke("M12 8v4.5l3 1.8"),
+            stroke("M9 2.5h6"),
+        )
+    }
+    val Package: ImageVector by lazy {
+        icon(
+            "Package",
+            stroke("M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"),
+            stroke("M4 7.5 12 12l8-4.5M12 12v9"),
+        )
+    }
+    val Opacity: ImageVector by lazy {
+        icon(
+            "Opacity",
+            stroke("M12 3.5s6 6.2 6 10.2a6 6 0 0 1-12 0c0-4 6-10.2 6-10.2z"),
+            stroke("M9.5 14.2a2.5 2.5 0 0 0 2.5 2.5"),
+        )
+    }
+    val Eye: ImageVector by lazy {
+        icon(
+            "Eye",
+            stroke("M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"),
+            stroke("M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"),
+        )
+    }
+    val Tap: ImageVector by lazy {
+        icon(
+            "Tap",
+            stroke("M9 11V5.5a1.8 1.8 0 0 1 3.6 0V11"),
+            stroke("M12.6 10V9a1.6 1.6 0 0 1 3.2 0v2M15.8 11.5v-.8a1.6 1.6 0 0 1 3.2 0V16a5 5 0 0 1-5 5h-1.7a5 5 0 0 1-4-2l-2.8-3.8a1.6 1.6 0 0 1 2.4-2.1L9 15"),
+        )
+    }
+    val Bolt: ImageVector by lazy {
+        icon(
+            "Bolt",
+            stroke("M13 2.5 5.5 13H11l-1 8.5L18 10h-5.5z"),
+        )
+    }
+    val Camera: ImageVector by lazy {
+        icon(
+            "Camera",
+            stroke("M4 7.5h4l1.5-2h5L16 7.5h4v11H4z"),
+            stroke("M12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"),
+        )
+    }
+    val Filter: ImageVector by lazy {
+        icon(
+            "Filter",
+            stroke("M3.5 5h17l-6.5 8v5l-4 1.5v-6.5z"),
+        )
+    }
+    val Coins: ImageVector by lazy {
+        icon(
+            "Coins",
+            stroke("M8 16a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z"),
+            stroke("M15.5 7.2A5.5 5.5 0 0 1 16 18c-.8 0-1.6-.2-2.3-.5"),
+            stroke("M8 8v5M6.2 9.5h3.6M6.2 11h3.6"),
+        )
+    }
+    val Wrench: ImageVector by lazy {
+        icon(
+            "Wrench",
+            stroke("M14.5 5.5a4.2 4.2 0 0 0-5.2 5.2L4 16l4 4 5.3-5.3a4.2 4.2 0 0 0 5.2-5.2l-2.7 2.7-2.2-.7-.7-2.2z"),
+        )
+    }
+    val Megaphone: ImageVector by lazy {
+        icon(
+            "Megaphone",
+            stroke("M4 10v4l3 .8V9.2zM7 9.2 19 4v14L7 14.8"),
+            stroke("M9 15v4"),
+        )
+    }
+    val Refresh: ImageVector by lazy {
+        icon(
+            "Refresh",
+            stroke("M20 12a8 8 0 0 1-13.6 5.7M4 12a8 8 0 0 1 13.6-5.7"),
+            stroke("M17.5 3.5v3.5H14M6.5 20.5V17H10"),
+        )
+    }
+    val Compass: ImageVector by lazy {
+        icon(
+            "Compass",
+            stroke("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"),
+            stroke("M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5z"),
+        )
+    }
 }
 
 private class Spec(val d: String, val filled: Boolean = false)
