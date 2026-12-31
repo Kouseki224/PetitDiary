@@ -239,13 +239,15 @@ private fun AppRoot(
     }
 
     var showUsageGuide by remember { mutableStateOf(false) }
+    var showProjectionGuide by remember { mutableStateOf(false) }
     var usageGuideAppInfoFirst by remember { mutableStateOf(false) }
     var pendingStartAfterUsage by remember { mutableStateOf(false) }
-    val startProjection: () -> Unit = {
+    val launchProjection: () -> Unit = {
         val manager =
             context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         projectionLauncher.launch(manager.createScreenCaptureIntent())
     }
+    val startProjection: () -> Unit = { showProjectionGuide = true }
     val startCapture: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 33) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -337,6 +339,31 @@ private fun AppRoot(
                 },
             )
         }
+    }
+
+    if (showProjectionGuide) {
+        AlertDialog(
+            onDismissRequest = { showProjectionGuide = false },
+            title = { Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.TITLE, fontWeight = FontWeight.W800) },
+            text = {
+                Text(
+                    io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.message(),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showProjectionGuide = false
+                    launchProjection()
+                }) { Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.CONFIRM) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProjectionGuide = false }) {
+                    Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.CANCEL)
+                }
+            },
+        )
     }
 
     BackHandler(enabled = nav.canGoBack()) { nav.back() }
