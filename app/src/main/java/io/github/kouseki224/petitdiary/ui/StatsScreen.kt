@@ -1,5 +1,10 @@
 package io.github.kouseki224.petitdiary.ui
 
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.Date
+import java.util.Locale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,18 +29,27 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +82,7 @@ import io.github.kouseki224.petitdiary.data.SpeciesStat
 import io.github.kouseki224.petitdiary.data.StatsRepository
 import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
@@ -73,6 +90,7 @@ import io.github.kouseki224.petitdiary.ui.components.ThemeMark
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
 import io.github.kouseki224.petitdiary.ui.theme.cardShape
 import io.github.kouseki224.petitdiary.ui.theme.fieldShape
+import io.github.kouseki224.petitdiary.ui.theme.pillShape
 import io.github.kouseki224.petitdiary.ui.theme.tileShape
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -100,6 +118,7 @@ fun StatsScreen(nav: AppNav) {
     var detailed by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
     var statsRange by remember { mutableStateOf(StatsRange.ALL) }
+    var statsDayKey by remember { mutableStateOf(stats.todayKey()) }
     var statsSessionId by remember { mutableStateOf<Long?>(null) }
     var simpleSort by remember { mutableStateOf("rarity") }
     var soupTier by remember { mutableStateOf(ServiceLocator.settings.soupTier) }
@@ -120,8 +139,8 @@ fun StatsScreen(nav: AppNav) {
             statsSessionId?.takeIf { id -> data.sessions.any { it.sessionId == id } } ?: data.sessions.firstOrNull()?.sessionId
         }
         val scoped = if (b != null) {
-            remember(b, statsRange, effectiveSessionId) {
-                scopeStatsBundle(stats, b, statsRange, effectiveSessionId, stats.todayKey())
+            remember(b, statsRange, effectiveSessionId, statsDayKey) {
+                scopeStatsBundle(stats, b, statsRange, effectiveSessionId, stats.todayKey(), statsDayKey)
             }
         } else null
         val scopeBar: @Composable () -> Unit = {
@@ -137,6 +156,9 @@ fun StatsScreen(nav: AppNav) {
                     sessions = b.sessions,
                     selectedSessionId = effectiveSessionId,
                     onSelectSession = { statsSessionId = it },
+                    selectedDayKey = statsDayKey,
+                    onSelectDay = { statsDayKey = it },
+                    availableDays = remember(b) { b.days.map { it.dayKey }.toSet() },
                     summary = "$filteredCount ${unitOf(category)} · ${filteredSpecies.size} 种 · $filteredSessions 场",
                 )
             }
@@ -190,7 +212,7 @@ fun StatsScreen(nav: AppNav) {
                     Spacer(Modifier.height(9.dp))
                     scopeBar()
                     Spacer(Modifier.height(10.dp))
-                    SimpleOverview(stats, scoped.bundle, category, simpleSort, statsRange) { simpleSort = it }
+                    SimpleOverview(stats, scoped.bundle, category, simpleSort, statsRange, statsDayKey) { simpleSort = it }
                     Spacer(Modifier.height(12.dp))
                 }
                 } else if (b != null && scoped != null) {
@@ -218,6 +240,7 @@ fun StatsScreen(nav: AppNav) {
                         range = statsRange,
                         scopedDay = scoped.day,
                         periodLabel = scoped.periodLabel,
+                        onPickDay = { statsDayKey = it },
                         scopeBar = scopeBar,
                     )
                 }
@@ -269,6 +292,7 @@ private fun SimpleOverview(
     category: String?,
     sort: String,
     range: StatsRange,
+    dayKey: String = "",
     onSort: (String) -> Unit,
 ) {
     val shown = filterCat(b.species, category)
@@ -295,11 +319,13 @@ private fun SimpleOverview(
         (if (radiantCount > 0) " · 焕彩 $radiantCount" else "") +
         " · 金 $goldCount 紫 $purpleCount 普通 $normalCount"
     val coin = LocalDiaryTokens.current.gold
+    val dayLabel = statsDateLabel(dayKey.ifBlank { stats.todayKey() })
     val periodTitle = when (range) {
         StatsRange.ALL -> "全部收获"
         StatsRange.MONTH -> "本月收获"
         StatsRange.WEEK -> "近7日收获"
         StatsRange.TODAY -> "今日收获"
+        StatsRange.DAY -> "${dayLabel}收获"
         StatsRange.SESSION -> "本场收获"
     }
     val listTitle = when (range) {
@@ -307,6 +333,7 @@ private fun SimpleOverview(
         StatsRange.MONTH -> "本月主角"
         StatsRange.WEEK -> "近7日主角"
         StatsRange.TODAY -> "今日主角"
+        StatsRange.DAY -> "${dayLabel}主角"
         StatsRange.SESSION -> "本场主角"
     }
 
@@ -540,6 +567,436 @@ private fun simpleComparator(sort: String): Comparator<SpeciesStat> = when (sort
     else -> compareBy<SpeciesStat>({ simpleQualityRank(it) }, { -it.count }, { it.name })
 }
 
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPickerSheet(
+    selectedDayKey: String,
+    availableDays: Set<String>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalDiaryTokens.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val today = remember { LocalDate.now() }
+    val todayKey = remember(today) { today.toString() }
+    val selectedDate = remember(selectedDayKey) {
+        runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: today
+    }
+    val currentMonth = remember(today) { YearMonth.from(today) }
+    var month by remember(selectedDayKey) { mutableStateOf(YearMonth.from(selectedDate)) }
+    val offset = month.atDay(1).dayOfWeek.value - 1
+    val cells: List<LocalDate?> = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = tokens.surface,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(tokens.lineStrong),
+            )
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 2.dp, bottom = 16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "选择日期",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = tokens.titleFont,
+                        color = tokens.ink,
+                    )
+                    Text("按游戏日 06:00 切日 · 仅可选择今天及以前", fontSize = 10.5.sp, color = tokens.muted)
+                }
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .pressClickable(pressedScale = 0.92f, onClick = onDismiss)
+                        .clip(CircleShape)
+                        .background(tokens.surface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(AppIcons.Close, null, Modifier.size(14.dp), tint = tokens.muted)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                DayMonthArrow("‹", enabled = true) { month = month.minusMonths(1) }
+                Text(
+                    "${month.year}年${month.monthValue}月",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = tokens.ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                DayMonthArrow("›", enabled = month < currentMonth) {
+                    if (month < currentMonth) month = month.plusMonths(1)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                weekdays.forEach { label ->
+                    Text(
+                        label,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            cells.chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
+                        Box(Modifier.weight(1f).height(46.dp).padding(3.dp)) {
+                            if (date != null) {
+                                val dateKey = date.toString()
+                                val isFuture = date.isAfter(today)
+                                val isSelected = dateKey == selectedDayKey
+                                val isToday = dateKey == todayKey
+                                val hasData = dateKey in availableDays
+                                val shape = RoundedCornerShape(13.dp)
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clickable(enabled = !isFuture) { onSelect(dateKey) }
+                                        .clip(shape)
+                                        .background(
+                                            when {
+                                                isSelected -> tokens.primary
+                                                isToday -> tokens.primarySoft
+                                                hasData -> tokens.surface2.copy(alpha = 0.75f)
+                                                else -> Color.Transparent
+                                            },
+                                        )
+                                        .border(
+                                            if (isToday && !isSelected) 1.dp else 0.dp,
+                                            if (isToday) tokens.primary.copy(alpha = 0.55f) else Color.Transparent,
+                                            shape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            date.dayOfMonth.toString(),
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected || isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = when {
+                                                isFuture -> tokens.muted.copy(alpha = 0.35f)
+                                                isSelected -> tokens.onPrimary
+                                                isToday -> tokens.primary
+                                                else -> tokens.ink
+                                            },
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Box(
+                                            Modifier
+                                                .size(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    when {
+                                                        isFuture || !hasData -> Color.Transparent
+                                                        isSelected -> tokens.onPrimary
+                                                        else -> tokens.primary
+                                                    },
+                                                ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    repeat((7 - week.size).coerceAtLeast(0)) {
+                        Spacer(Modifier.weight(1f).height(46.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "已选 ${statsDateLabel(selectedDayKey)} · 有记录日期带圆点",
+                    fontSize = 10.sp,
+                    color = tokens.muted,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .pressClickable(pressedScale = 0.94f) { onSelect(todayKey) }
+                        .clip(pillShape())
+                        .background(tokens.primarySoft)
+                        .border(1.dp, tokens.primary.copy(alpha = 0.25f), pillShape())
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text("回到今天", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayMonthArrow(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val tokens = LocalDiaryTokens.current
+    Box(
+        Modifier
+            .size(32.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .clip(RoundedCornerShape(11.dp))
+            .background(tokens.surface2)
+            .border(1.dp, tokens.line.copy(alpha = if (enabled) 0.85f else 0.35f), RoundedCornerShape(11.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) tokens.ink else tokens.muted.copy(alpha = 0.35f),
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+private data class SessionDayGroup(
+    val dayKey: String,
+    val label: String,
+    val sessions: List<SessionStat>,
+)
+
+private fun sessionDayLabel(dayKey: String): String {
+    val date = runCatching { LocalDate.parse(dayKey) }.getOrNull() ?: return statsDateLabel(dayKey)
+    val week = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1]
+    val year = if (date.year == LocalDate.now().year) "" else "${date.year}年"
+    return "${year}${date.monthValue}月${date.dayOfMonth}日 $week"
+}
+
+private fun groupSessionsByDay(sessions: List<SessionStat>, stats: StatsRepository): List<SessionDayGroup> {
+    val grouped = LinkedHashMap<String, MutableList<SessionStat>>()
+    for (session in sessions) {
+        val day = stats.gameDay(session.startedAt)
+        grouped.getOrPut(day) { mutableListOf() }.add(session)
+    }
+    return grouped.map { (day, list) -> SessionDayGroup(day, sessionDayLabel(day), list) }
+}
+
+private fun sessionTimeRange(session: SessionStat): String {
+    val fmt = SimpleDateFormat("HH:mm", Locale.CHINA)
+    val start = fmt.format(Date(session.startedAt))
+    val end = session.endedAt?.let { fmt.format(Date(it)) }
+    return if (end == null) "$start–进行中" else "$start–$end"
+}
+
+private fun sessionDurationText(seconds: Long): String {
+    val mins = (seconds / 60).coerceAtLeast(0)
+    return if (mins >= 60) "${mins / 60}时${(mins % 60).toString().padStart(2, '0')}分" else "${mins}分钟"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionPickerSheet(
+    sessions: List<SessionStat>,
+    selectedSessionId: Long?,
+    onSelect: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalDiaryTokens.current
+    val stats = ServiceLocator.stats
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val groups = remember(sessions) { groupSessionsByDay(sessions, stats) }
+    val listState = rememberLazyListState()
+    val selectedIndex = remember(groups, selectedSessionId) {
+        var idx = 0
+        var found = -1
+        outer@ for (group in groups) {
+            idx++
+            for (session in group.sessions) {
+                if (session.sessionId == selectedSessionId) {
+                    found = idx
+                    break@outer
+                }
+                idx++
+            }
+        }
+        found
+    }
+    LaunchedEffect(Unit) {
+        // 滚动到当前场次所在游戏日的分组标题，避免默认选中第一条时把日期标题顶出可视区
+        if (selectedIndex > 0) listState.scrollToItem((selectedIndex - 1).coerceAtLeast(0))
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = tokens.surface,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(tokens.lineStrong),
+            )
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 2.dp, bottom = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "选择场次",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = tokens.titleFont,
+                        color = tokens.ink,
+                    )
+                    Text("共 ${sessions.size} 场 · 按游戏日分组", fontSize = 9.5.sp, color = tokens.muted)
+                }
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .pressClickable(pressedScale = 0.92f, onClick = onDismiss)
+                        .clip(CircleShape)
+                        .background(tokens.surface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(AppIcons.Close, null, Modifier.size(14.dp), tint = tokens.muted)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                groups.forEach { group ->
+                    item(key = "day_${group.dayKey}") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                group.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = tokens.muted,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("${group.sessions.size} 场", fontSize = 9.sp, color = tokens.muted)
+                        }
+                    }
+                    items(group.sessions, key = { "session_${it.sessionId}" }) { session ->
+                        SessionPickerRow(
+                            session = session,
+                            selected = session.sessionId == selectedSessionId,
+                            onClick = { onSelect(session.sessionId) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionPickerRow(
+    session: SessionStat,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalDiaryTokens.current
+    val shape = tileShape()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pressClickable(pressedScale = 0.985f, onClick = onClick)
+            .clip(shape)
+            .background(if (selected) tokens.primarySoft.copy(alpha = 0.46f) else tokens.surface2.copy(alpha = 0.42f))
+            .border(1.dp, if (selected) tokens.primary.copy(alpha = 0.38f) else tokens.line.copy(alpha = 0.8f), shape)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) tokens.primary else tokens.surface)
+                .border(1.dp, if (selected) tokens.primary else tokens.line, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                AppIcons.Flag,
+                null,
+                Modifier.size(15.dp),
+                tint = if (selected) tokens.onPrimary else tokens.muted,
+            )
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    sessionTimeRange(session),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (selected) tokens.primary else tokens.ink,
+                )
+                if (session.endedAt == null) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(tokens.butterSoft)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text("进行中", fontSize = 7.5.sp, fontWeight = FontWeight.ExtraBold, color = tokens.gold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "${session.count} 个 · ${sessionDurationText(session.durationSecs)} · ${session.species.size} 种",
+                fontSize = 8.5.sp,
+                color = tokens.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (selected) {
+            Box(
+                Modifier.size(20.dp).clip(CircleShape).background(tokens.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✓", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = tokens.onPrimary)
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, tokens.lineStrong, CircleShape),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SimpleSortMenu(sort: String, onSort: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -588,11 +1045,17 @@ private fun SpeciesRow(s: SpeciesStat) {
         else -> Color(0xFF8E9BAA)
     }
     val qLabel = QualityOrder.label(effectiveQuality, radiant = false)
+    val qStyle = remember(effectiveQuality, tokens) { qualityCardStyle(effectiveQuality, tokens) }
+    val iconShape = RoundedCornerShape(10.dp)
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier
+                .size(34.dp)
+                .clip(iconShape)
+                .background(qStyle.bg)
+                .border(1.dp, qStyle.border, iconShape),
             contentAlignment = Alignment.Center,
-        ) { CatalogIcon(s.iconPath, 27.dp) }
+        ) { CatalogIcon(s.iconPath, 28.dp, bare = true) }
         Spacer(Modifier.size(8.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -643,6 +1106,9 @@ internal fun StatsScopeBar(
     sessions: List<SessionStat>,
     selectedSessionId: Long?,
     onSelectSession: (Long) -> Unit,
+    selectedDayKey: String = "",
+    onSelectDay: (String) -> Unit = {},
+    availableDays: Set<String> = emptySet(),
     summary: String,
     modifier: Modifier = Modifier,
 ) {
@@ -660,59 +1126,82 @@ internal fun StatsScopeBar(
             if (current == null) {
                 Text("暂无可用场次", fontSize = 9.5.sp, color = tokens.muted, modifier = Modifier.padding(horizontal = 2.dp))
             } else {
-                var open by remember { mutableStateOf(false) }
-                Box {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .pressClickable(pressedScale = 0.97f) { open = true }
-                            .clip(tileShape())
-                            .background(tokens.surface2)
-                            .border(1.dp, tokens.line, tileShape())
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("当前场次", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "${sessionDisplayLabel(ServiceLocator.stats, current)} · ${current.count} 个",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = tokens.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("切换 ⌄", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
-                    }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        sessions.take(40).forEach { session ->
-                            val on = session.sessionId == current.sessionId
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(
-                                            sessionDisplayLabel(ServiceLocator.stats, session),
-                                            fontSize = 10.5.sp,
-                                            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                            color = if (on) tokens.primary else tokens.ink,
-                                        )
-                                        Text(
-                                            "${session.count} 个 · ${(session.durationSecs / 60).coerceAtLeast(0)} 分钟 · ${session.species.size} 种",
-                                            fontSize = 8.5.sp,
-                                            color = tokens.muted,
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    onSelectSession(session.sessionId)
-                                    open = false
-                                },
-                            )
-                        }
-                    }
+                var showPicker by remember { mutableStateOf(false) }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .pressClickable(pressedScale = 0.97f) { showPicker = true }
+                        .clip(tileShape())
+                        .background(tokens.surface2)
+                        .border(1.dp, tokens.line, tileShape())
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("当前场次", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${sessionDisplayLabel(ServiceLocator.stats, current)} · ${current.count} 个",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = tokens.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("切换 ⌄", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
                 }
+                if (showPicker) {
+                    SessionPickerSheet(
+                        sessions = sessions,
+                        selectedSessionId = current.sessionId,
+                        onSelect = { id ->
+                            onSelectSession(id)
+                            showPicker = false
+                        },
+                        onDismiss = { showPicker = false },
+                    )
+                }
+            }
+        }
+        if (selected == StatsRange.DAY) {
+            Spacer(Modifier.height(7.dp))
+            val key = selectedDayKey.ifBlank { ServiceLocator.stats.todayKey() }
+            var showDayPicker by remember { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .pressClickable(pressedScale = 0.97f) { showDayPicker = true }
+                    .clip(tileShape())
+                    .background(tokens.surface2)
+                    .border(1.dp, tokens.line, tileShape())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("当前日期", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = tokens.muted)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${statsDateLabel(key)} · 单日",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = tokens.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("选择日期 ⌄", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = tokens.primary)
+            }
+            if (showDayPicker) {
+                DayPickerSheet(
+                    selectedDayKey = key,
+                    availableDays = availableDays,
+                    onSelect = { selected ->
+                        onSelectDay(selected)
+                        showDayPicker = false
+                    },
+                    onDismiss = { showDayPicker = false },
+                )
             }
         }
         Spacer(Modifier.height(4.dp))

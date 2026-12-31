@@ -15,6 +15,7 @@ internal enum class StatsRange(val key: String, val label: String) {
     MONTH("month", "本月"),
     WEEK("week", "近7日"),
     TODAY("today", "今日"),
+    DAY("day", "单日"),
     SESSION("session", "分次(场次)"),
 }
 
@@ -87,12 +88,16 @@ internal fun sessionDisplayLabel(stats: StatsRepository, session: SessionStat): 
     return "$day $start–$end"
 }
 
+internal fun statsDateLabel(key: String): String =
+    "${key.substring(5, 7).toIntOrNull() ?: 0}月${key.substring(8, 10).toIntOrNull() ?: 0}日"
+
 internal fun scopeStatsBundle(
     stats: StatsRepository,
     bundle: StatsRepository.StatsBundle,
     range: StatsRange,
     sessionId: Long?,
     todayKey: String,
+    dayKey: String? = null,
 ): ScopedStatsBundle {
     val monthKey = todayKey.take(7)
     return when (range) {
@@ -167,6 +172,32 @@ internal fun scopeStatsBundle(
                 firstDayKey = days.minOfOrNull { it.dayKey },
             )
             ScopedStatsBundle(filtered, buildDay(stats, species, duration, todayKey), range, null, "今日收获")
+        }
+        StatsRange.DAY -> {
+            val selectedKey = dayKey?.takeIf { it.length >= 10 } ?: todayKey
+            val days = bundle.days.filter { it.dayKey == selectedKey }
+            val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt) == selectedKey }
+            val species = mergeSpecies(days.flatMap { it.species })
+            val duration = sessions.sumOf { it.durationSecs }
+            val count = species.sumOf { it.count }
+            val filtered = bundle.copy(
+                days = days,
+                sessions = sessions,
+                species = species,
+                totalCount = count,
+                durationSecs = duration,
+                ratePerHour = if (duration >= 30) count / (duration / 3600.0) else 0.0,
+                totalDurationSecs = duration,
+                totalSessions = sessions.size,
+                firstDayKey = days.minOfOrNull { it.dayKey },
+            )
+            ScopedStatsBundle(
+                filtered,
+                buildDay(stats, species, duration, selectedKey),
+                range,
+                null,
+                "${statsDateLabel(selectedKey)} · 单日收获",
+            )
         }
         StatsRange.SESSION -> {
             val session = sessionId?.let { id -> bundle.sessions.firstOrNull { it.sessionId == id } }

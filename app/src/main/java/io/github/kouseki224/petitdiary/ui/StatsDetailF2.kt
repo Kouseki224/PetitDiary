@@ -42,12 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +78,9 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val F2CoinLight = Color(0xFFDD9A2B)
 private val F2CoinDark = Color(0xFFF2C14E)
@@ -161,6 +165,7 @@ private fun periodLabelText(range: StatsRange): String = when (range) {
     StatsRange.MONTH -> "本月"
     StatsRange.WEEK -> "近7日"
     StatsRange.TODAY -> "今日"
+    StatsRange.DAY -> "单日"
     StatsRange.SESSION -> "本场"
 }
 
@@ -370,6 +375,7 @@ internal fun DetailedStatsF2(
     range: StatsRange,
     scopedDay: DayStat,
     periodLabel: String,
+    onPickDay: (String) -> Unit = {},
     scopeBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -394,7 +400,7 @@ internal fun DetailedStatsF2(
         if (tabInitialized) listState.scrollToItem(0)
         tabInitialized = true
     }
-    LaunchedEffect(range, bundle.sessions.firstOrNull()?.sessionId) {
+    LaunchedEffect(range, bundle.sessions.firstOrNull()?.sessionId, scopedDay.dayKey) {
         when (range) {
             StatsRange.SESSION -> {
                 val key = bundle.days.firstOrNull()?.dayKey ?: todayKey
@@ -404,6 +410,10 @@ internal fun DetailedStatsF2(
             StatsRange.TODAY -> {
                 selectedDay = todayKey
                 month = todayKey.take(7)
+            }
+            StatsRange.DAY -> {
+                selectedDay = scopedDay.dayKey
+                month = scopedDay.dayKey.take(7)
             }
             StatsRange.MONTH -> {
                 month = todayKey.take(7)
@@ -440,7 +450,7 @@ internal fun DetailedStatsF2(
                 dayKey = selectedDay,
                 todayKey = todayKey,
                 category = category,
-                onToday = { selectedDay = todayKey; month = todayKey.take(7) },
+                onToday = { selectedDay = todayKey; month = todayKey.take(7); if (range == StatsRange.DAY) onPickDay(todayKey) },
                 periodLabel = periodLabel,
             )
         }
@@ -521,15 +531,18 @@ internal fun DetailedStatsF2(
                             onSelectDay = { key ->
                                 selectedDay = key
                                 if (key.take(7) != month) month = key.take(7)
+                                if (range == StatsRange.DAY) onPickDay(key)
                             },
                             onToday = {
                                 selectedDay = todayKey
                                 month = todayKey.take(7)
+                                if (range == StatsRange.DAY) onPickDay(todayKey)
                             },
                             onLatest = {
                                 val latest = bundle.days.firstOrNull()?.dayKey ?: todayKey
                                 selectedDay = latest
                                 month = latest.take(7)
+                                if (range == StatsRange.DAY) onPickDay(latest)
                             },
                         )
                         F2InlineDayCard(
@@ -539,7 +552,7 @@ internal fun DetailedStatsF2(
                             dayKey = selectedDay,
                             todayKey = todayKey,
                             category = category,
-                            onToday = { selectedDay = todayKey; month = todayKey.take(7) },
+                            onToday = { selectedDay = todayKey; month = todayKey.take(7); if (range == StatsRange.DAY) onPickDay(todayKey) },
                         )
                         F2ProfitCard(
                             stats = stats,
@@ -820,7 +833,11 @@ private fun F2CalendarCard(
     val selectedVal = selectedSpecies(selectedDay).sumOf { it.count }
     val prevMonth = ym.minusMonths(1).toString()
     val nextMonth = ym.plusMonths(1).toString()
-    val allowedMonths = if (range == StatsRange.ALL) null else (bundle.days.map { it.dayKey.take(7) } + todayKey.take(7)).toSet()
+    val allowedMonths = when (range) {
+        StatsRange.ALL -> null
+        StatsRange.DAY -> setOf(selectedDay.take(7))
+        else -> (bundle.days.map { it.dayKey.take(7) } + todayKey.take(7)).toSet()
+    }
     val prevEnabled = allowedMonths == null || prevMonth in allowedMonths
     val nextEnabled = month < todayKey.take(7) && (allowedMonths == null || nextMonth in allowedMonths)
     val weekdayHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -1129,59 +1146,13 @@ private fun F2InlineDayCard(
             } else {
                 val sorted = species.sortedWith(compareBy({ speciesRarityRank(it) }, { -it.count }, { it.name }))
                 val dark = LocalDarkTheme.current
-                val tokens = LocalDiaryTokens.current
-                val baseSurface = MaterialTheme.colorScheme.surfaceVariant
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     sorted.forEach { s ->
-                        val isRadiant = s.radiantCount > 0
-                        val qualityAccent = f2Quality(s.quality)
-                        val qc = qualityAccent
-                        val shape = RoundedCornerShape(9.dp)
-                        val tint = when {
-                            isRadiant -> if (dark) 0.20f else 0.16f
-                            s.quality == Quality.GOLD -> if (dark) 0.20f else 0.16f
-                            s.quality == Quality.PURPLE -> if (dark) 0.18f else 0.14f
-                            else -> if (dark) 0.14f else 0.11f
-                        }
-                        val borderAlpha = if (dark) 0.66f else 0.62f
-                        val bgModifier = if (isRadiant) {
-                            Modifier.background(Brush.linearGradient(listOf(tokens.pinkSoft, tokens.lilacSoft, tokens.skySoft)), shape)
-                        } else {
-                            Modifier.background(f2Tint(baseSurface, qc, tint), shape)
-                        }
-                        Box(
-                            Modifier
-                                .clip(shape)
-                                .then(bgModifier)
-                                .border(1.dp, qc.copy(alpha = borderAlpha), shape),
-                        ) {
-                            StatsRadiantChipOverlay(
-                                active = isRadiant,
-                                accent = qualityAccent,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                            Row(
-                                Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(qc))
-                                Spacer(Modifier.width(4.dp))
-                                Text(s.name, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ink)
-                                Spacer(Modifier.width(3.dp))
-                                Text("×${s.count}", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = ink)
-                                if (s.firstDayKey == dayKey) {
-                                    Spacer(Modifier.width(4.dp))
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                            .padding(horizontal = 3.dp, vertical = 1.dp),
-                                    ) {
-                                        Text("新", fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            }
-                        }
+                        F2DailySpeciesChip(
+                            species = s,
+                            isNew = s.firstDayKey == dayKey,
+                            dark = dark,
+                        )
                     }
                 }
             }
@@ -1277,6 +1248,133 @@ private fun F2InlineDayCard(
                         Spacer(Modifier.height(4.dp))
                         Text(topNames, fontSize = 8.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+        }
+    }
+}
+
+private val F2SunPaperInkLight = Color(0xFF4A3220)
+private val F2SunPaperInkDark = Color(0xFFF8EBD8)
+private val F2SunPaperTopLight = Color(0xFFFFF8EA)
+private val F2SunPaperBottomLight = Color(0xFFFFF3DC)
+private val F2SunPaperTopDark = Color(0xFF2B241B)
+private val F2SunPaperBottomDark = Color(0xFF332A1E)
+private val F2SunStarLight = Color(0xFFB87316)
+private val F2SunStarDark = Color(0xFFFFD166)
+
+// 焕彩芯片的描边跑马灯改用品质色渐变
+private fun radiantMarqueeColors(quality: String): List<Color> = when (quality) {
+    Quality.GOLD -> listOf(Color(0xFFF7D77C), Color(0xFFE8A317), Color(0xFFFFF0B8), Color(0xFFC58A16))
+    Quality.PURPLE -> listOf(Color(0xFFD9CCFF), Color(0xFF8B6FE8), Color(0xFFEDE4FF), Color(0xFF765DC6))
+    else -> listOf(Color(0xFFE7EDF5), Color(0xFF8E9BAA), Color(0xFFC6D1DF), Color(0xFF7D8B9C))
+}
+
+@Composable
+private fun F2DailySpeciesChip(
+    species: SpeciesStat,
+    isNew: Boolean,
+    dark: Boolean,
+) {
+    val qc = f2Quality(species.quality)
+    if (species.radiantCount > 0) {
+        val sweep = LocalStatsRadiantSweep.current
+        val marquee = remember(species.quality) { radiantMarqueeColors(species.quality) }
+        val shape = RoundedCornerShape(10.dp)
+        val paperTop = if (dark) F2SunPaperTopDark else F2SunPaperTopLight
+        val paperBottom = if (dark) F2SunPaperBottomDark else F2SunPaperBottomLight
+        val inkColor = if (dark) F2SunPaperInkDark else F2SunPaperInkLight
+        val starColor = if (dark) F2SunStarDark else F2SunStarLight
+        Box(
+            Modifier
+                .shadow(2.dp, shape, ambientColor = Color(0x1F785014), spotColor = Color(0x1F785014))
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(paperTop, paperBottom)), shape),
+        ) {
+            StatsSunPaperOverlay(marquee, Modifier.matchParentSize())
+            Row(
+                Modifier.padding(start = 7.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    AppIcons.Sparkle,
+                    null,
+                    Modifier
+                        .size(10.dp)
+                        .graphicsLayer {
+                            val p = sweep?.value ?: -1f
+                            if (p >= 0f) {
+                                val wave = (sin(p * 4f * PI.toFloat()) + 1f) * 0.5f
+                                rotationZ = 18f * wave
+                                val sc = 0.86f + 0.28f * wave
+                                scaleX = sc
+                                scaleY = sc
+                                alpha = 0.82f + 0.18f * wave
+                            }
+                        },
+                    tint = starColor,
+                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(qc)
+                        .border(0.6.dp, Color.White.copy(alpha = if (dark) 0.35f else 0.80f), CircleShape),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(species.name, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = inkColor)
+                Spacer(Modifier.width(3.dp))
+                Text("×${species.count}", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = inkColor)
+                if (isNew) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    ) {
+                        Text("新", fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        return
+    }
+    val tokens = LocalDiaryTokens.current
+    val ink = MaterialTheme.colorScheme.onSurface
+    val baseSurface = MaterialTheme.colorScheme.surfaceVariant
+    val shape = RoundedCornerShape(9.dp)
+    val tint = when {
+        species.quality == Quality.GOLD -> if (dark) 0.20f else 0.16f
+        species.quality == Quality.PURPLE -> if (dark) 0.18f else 0.14f
+        else -> if (dark) 0.14f else 0.11f
+    }
+    val borderAlpha = if (dark) 0.66f else 0.62f
+    Box(
+        Modifier
+            .clip(shape)
+            .background(f2Tint(baseSurface, qc, tint), shape)
+            .border(1.dp, qc.copy(alpha = borderAlpha), shape),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(qc))
+            Spacer(Modifier.width(4.dp))
+            Text(species.name, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ink)
+            Spacer(Modifier.width(3.dp))
+            Text("×${species.count}", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = ink)
+            if (isNew) {
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                ) {
+                    Text("新", fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -1572,6 +1670,7 @@ private fun F2TrendTab(
             StatsRange.WEEK -> (6 downTo 0).map { today.minusDays(it.toLong()).toString() }
             StatsRange.MONTH -> (0 until today.dayOfMonth).map { today.withDayOfMonth(1).plusDays(it.toLong()).toString() }
             StatsRange.TODAY -> listOf(todayKey)
+            StatsRange.DAY -> listOf(selectedDay)
             StatsRange.SESSION -> listOf(selectedDay)
         }
     }
@@ -1580,6 +1679,7 @@ private fun F2TrendTab(
         StatsRange.WEEK -> "近 7 日趋势"
         StatsRange.MONTH -> "本月趋势"
         StatsRange.TODAY -> "今日趋势"
+        StatsRange.DAY -> "单日趋势"
         StatsRange.SESSION -> "本场趋势"
     }
     val trendFoot = when (range) {
@@ -1587,6 +1687,7 @@ private fun F2TrendTab(
         StatsRange.WEEK -> "近 7 天 · 今日高亮"
         StatsRange.MONTH -> "本月 · 今日高亮"
         StatsRange.TODAY -> "今日"
+        StatsRange.DAY -> dateLabel(selectedDay)
         StatsRange.SESSION -> "本场"
     }
     val pts = keys.map { key ->
@@ -1609,7 +1710,11 @@ private fun F2TrendTab(
     val maxVal = values.maxOrNull() ?: 0.0
     val peakIdx = values.indexOf(maxVal).coerceAtLeast(0)
     val focusIdx = keys.indexOf(todayKey).takeIf { it >= 0 } ?: values.lastIndex
-    val focusLabel = if (range == StatsRange.SESSION) "本场" else "今日"
+    val focusLabel = when (range) {
+        StatsRange.SESSION -> "本场"
+        StatsRange.DAY -> "当日"
+        else -> "今日"
+    }
     val nz = values.filter { it > 0 }
     val avg = if (nz.isEmpty()) 0.0 else nz.sum() / nz.size
     val ink = MaterialTheme.colorScheme.onSurface
