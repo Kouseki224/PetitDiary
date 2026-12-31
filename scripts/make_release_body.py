@@ -96,6 +96,13 @@ def main() -> int:
                 f"(https://github.com/{args.repo}/compare/{args.previous_tag}...{args.tag})",
             ]
         )
+    else:
+        lines.extend(
+            [
+                "",
+                f"**完整提交**：[{args.tag}](https://github.com/{args.repo}/commits/{args.tag})",
+            ]
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
