@@ -28,14 +28,16 @@ val hasReleaseSigning = releaseStoreFile.isNotBlank() &&
     releaseKeyAlias.isNotBlank() &&
     releaseKeyPassword.isNotBlank()
 
-val updateManifestUrl = (providers.gradleProperty("updateManifestUrl").orNull ?: "").trim()
-val updateManifestUrlEscaped = updateManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+val updateRepository = (providers.gradleProperty("updateRepository").orNull ?: System.getenv("UPDATE_REPOSITORY") ?: "Kouseki224/PetitDiary").trim()
+val updateApiBaseUrl = (providers.gradleProperty("updateApiBaseUrl").orNull ?: System.getenv("UPDATE_API_BASE") ?: "https://api.github.com").trim()
+val updateRepositoryEscaped = updateRepository.replace("\\", "\\\\").replace("\"", "\\\"")
+val updateApiBaseEscaped = updateApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 fun buildProperty(name: String, env: String): String =
     (providers.gradleProperty(name).orNull ?: System.getenv(env) ?: "").trim()
 
 val versionNameOverride = buildProperty("build.versionName", "BUILD_VERSION_NAME").removePrefix("v")
-val appVersionName = versionNameOverride.ifBlank { "1.1.2" }
-val appVersionCode = buildProperty("build.versionCode", "BUILD_VERSION_CODE").toIntOrNull() ?: 148
+val appVersionName = versionNameOverride.ifBlank { "1.1.3" }
+val appVersionCode = buildProperty("build.versionCode", "BUILD_VERSION_CODE").toIntOrNull() ?: 149
 val abiSpec = buildProperty("build.abi", "BUILD_ABI").lowercase().ifBlank { "arm64-v8a" }
 val abiList = when (abiSpec) {
     "universal", "all" -> listOf("arm64-v8a", "x86_64")
@@ -54,7 +56,8 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
-        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrlEscaped\"")
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepositoryEscaped\"")
+        buildConfigField("String", "UPDATE_API_BASE", "\"$updateApiBaseEscaped\"")
         ndk {
             abiFilters.addAll(abiList)
         }

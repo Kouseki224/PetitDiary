@@ -58,11 +58,13 @@ def main() -> int:
     lines = [
         "### 版本信息",
         "",
-        f"- 版本号：`{args.version_name}`（`versionCode {args.version_code}`）",
-        f"- 构建提交：`{args.commit}`",
-        "- 签名：正式 Release 签名",
+        "| 项目 | 内容 |",
+        "| --- | --- |",
+        f"| 版本 | `{args.version_name}`（`versionCode {args.version_code}`） |",
+        f"| 提交 | `{args.commit}` |",
+        "| 签名 | 正式 Release 签名 |",
         "",
-        "### 更新日志",
+        "### 更新内容",
         "",
     ]
     for heading, notes in groups:
@@ -75,15 +77,15 @@ def main() -> int:
     apk_name = f"PetitDiary-{args.version_name}-arm64-v8a.apk"
     lines.extend(
         [
-            "### 发布文件",
+            "### 下载",
             "",
             "| 文件 | 说明 |",
             "| --- | --- |",
-            f"| `{apk_name}` | Android `arm64-v8a` 安装包（Android 10 及以上） |",
-            "| `latest.json` | 应用内「检查更新」使用的更新清单，通常无需手动下载 |",
+            f"| `{apk_name}` | Android 10+ / `arm64-v8a` 安装包 |",
             "| `SHA256SUMS.txt` | APK 的 SHA-256 校验值 |",
             "",
-            "> 手动安装请下载 APK 并核对 SHA-256；从不同签名的测试包切换时需先卸载旧版本。",
+            "> 安装后可在「设置 → 检查更新」获取后续版本。",
+            "> 手动安装请核对 SHA-256；签名不同的旧版或测试包请先卸载。",
         ]
     )
     if args.previous_tag:

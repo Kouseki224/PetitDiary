@@ -67,7 +67,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     var state by remember {
         mutableStateOf<UpdateUiState>(
             if (UpdateManager.isConfigured) UpdateUiState.Checking
-            else UpdateUiState.Failed(null, "更新源尚未配置，请先在构建配置中填写更新清单地址")
+            else UpdateUiState.Failed(null, "更新源尚未配置，请先在构建配置中填写仓库地址")
         )
     }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -168,19 +168,18 @@ fun UpdateDialog(onDismiss: () -> Unit) {
 
         is UpdateUiState.Available -> {
             val info = current.info
-            val force = info.force
             AlertDialog(
-                onDismissRequest = { if (!force) onDismiss() },
+                onDismissRequest = onDismiss,
                 title = {
                     Text(
-                        if (force) "重要更新 v${info.versionName}" else "发现新版本 v${info.versionName}",
+                        "发现新版本 v${info.versionName}",
                         fontWeight = FontWeight.W800,
                     )
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "当前 v${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}） → ${info.versionName}（${info.versionCode}）",
+                            "当前 v${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}） → v${info.versionName}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -193,23 +192,13 @@ fun UpdateDialog(onDismiss: () -> Unit) {
                                 Text("· $line", fontSize = 12.5.sp, lineHeight = 18.sp)
                             }
                         }
-                        if (force) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "当前版本已低于最低支持版本，需要更新后继续使用。",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = { startDownload(info) }) { Text("立即更新") }
                 },
-                dismissButton = if (force) {
-                    null
-                } else {
-                    { TextButton(onClick = onDismiss) { Text("稍后") } }
+                dismissButton = {
+                    TextButton(onClick = onDismiss) { Text("稍后") }
                 },
             )
         }

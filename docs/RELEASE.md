@@ -15,30 +15,28 @@
 
 版本号在 `app/build.gradle.kts`：
 
-- `versionCode` 必须严格递增（当前 `148`）；
+- `versionCode` 必须严格递增（当前 `149`）；
 - `versionName` 使用语义版本（如 `1.1.0`、`1.1.1`、`1.2.0`）。
 
 发版步骤：
 
 1. 更新 `versionCode`（+1）与 `versionName`；
-2. 在 `CHANGELOG.md` 增加 `## <versionName>` 小节，写清用户可感知变化（同时用于应用内更新弹窗和 GitHub Release 正文）；
+2. 在 `CHANGELOG.md` 增加 `## <versionName>` 小节，按 `### 修复` / `### 优化` / `### 新增` 分组，每条简短说明用户可感知变化（同时用于 GitHub Release 正文和更新弹窗）；
 3. 提交并推送到 `main`，等待 `Android CI` 通过；发布提交使用 `chore(release): 升级版本到 <versionName>`；
 4. 创建并推送与 `versionName` 一致的 annotated tag：
    ```bash
-   git tag -a v1.1.2 -m "PetitDiary 1.1.2"
-   git push origin v1.1.2
+   git tag -a v1.1.3 -m "PetitDiary 1.1.3"
+   git push origin v1.1.3
    ```
 5. `Release` 工作流自动：
    - 校验 4 个签名 Secrets；
    - 构建 R8 Release APK 并验证签名；
-   - 生成 `PetitDiary-<version>-arm64-v8a.apk`、`latest.json`、`SHA256SUMS.txt`；
-   - 通过 `scripts/make_release_body.py` 从 `CHANGELOG.md` 生成发布说明（版本信息、更新日志、发布文件说明与完整变更链接），并用 `--notes-file` 创建 GitHub Release。
+   - 生成 `PetitDiary-<version>-arm64-v8a.apk` 与 `SHA256SUMS.txt`；
+   - 通过 `scripts/make_release_body.py` 从 `CHANGELOG.md` 生成发布说明（版本信息、分类更新内容、下载文件与完整变更链接），并用 `--notes-file` 创建 GitHub Release。
 
-Release 资产固定包含三项：APK、`latest.json`（应用内检查更新清单）和 `SHA256SUMS.txt`（APK 校验值）；缺少 `CHANGELOG.md` 当前版本小节时发布脚本会直接失败，避免出现没有发布日志的 Release。
+Release 资产固定包含两项：APK 与 `SHA256SUMS.txt`（APK 的 SHA-256 校验值）。应用内更新直接读取 GitHub Releases API 的 latest Release（`tag_name`、资产 `digest`/`SHA256SUMS.txt` 与更新正文），不再生成或上传 `latest.json`。缺少 `CHANGELOG.md` 当前版本小节时发布脚本会直接失败，避免出现没有发布日志的 Release。
 
-> tag 必须为 `v<versionName>`；不一致时 Release 工作流会直接失败。`latest.json` 通过
-> `https://github.com/Kouseki224/PetitDiary/releases/latest/download/latest.json` 稳定访问。
-> 如需预发布测试，请先不要推送正式 `v*` tag，直接使用 Actions 的 Debug Artifact 或本地 Release 构建。
+> tag 必须为 `v<versionName>`；不一致时 Release 工作流会直接失败，应用内更新也按 tag 与当前 `versionName` 比较版本。Release 的 `### 更新内容` 小节会被应用读取为更新说明，提交说明请保持简短，避免长段落。
 
 ## 测试与预发布
 
@@ -51,13 +49,13 @@ Release 资产固定包含三项：APK、`latest.json`（应用内检查更新�
 
 ### 本地模拟更新检查
 
-Debug 构建允许 `http://` 更新地址，可在本地起一个 HTTP 服务模拟 `latest.json` + APK 流程：
+Debug 构建允许 `http://` API 地址，可在本地起一个 HTTP 服务模拟 GitHub 的 `repos/<owner>/<repo>/releases/latest` 响应：
 
 ```bash
-./gradlew :app:assembleDebug -PupdateManifestUrl=http://<电脑局域网IP>:8000/latest.json
+./gradlew :app:assembleDebug -PupdateRepository=local-test/petitdiary -PupdateApiBaseUrl=http://<电脑局域网IP>:8000
 ```
 
-需要 APK 的 `versionCode` 高于当前安装版本，且 APK 包名、大小、SHA-256 与 `latest.json` 一致。正式 Release 构建只允许 HTTPS。
+模拟 JSON 需包含 `tag_name`、`body`（含 `### 更新内容` 及 `- ` 列表条目）和 `assets`（`name`、`browser_download_url`、`size`，可选 `digest: "sha256:..."`）；缺少 `digest` 时会读取 `SHA256SUMS.txt` 资产。`tag_name` 的版本号必须高于当前 `versionName`。正式 Release 构建只允许 HTTPS。
 
 ## 测试工作区
 
@@ -74,6 +72,6 @@ Debug 构建允许 `http://` 更新地址，可在本地起一个 HTTP 服务模
 - [ ] 更新依赖或模型时保留 `NOTICE.txt` 与 `licenses/`；
 - [ ] 每次发布确认 `verifyAll`、`regressionTest`、`ocrSampleTest` 通过；
 - [ ] 发布前核对 `versionCode` 递增、tag 与 `versionName` 一致；
-- [ ] `CHANGELOG.md` 已填写当前版本更新日志，确保 GitHub Release 正文完整；
+- [ ] `CHANGELOG.md` 已填写当前版本更新日志（分类、短句），确保 GitHub Release 与更新弹窗正文清晰；
 - [ ] 不提交 keystore、密码、`keystore.properties`、练习/测试截图或个人数据；
 - [ ] 发布前再次确认无签名密钥、个人截图或其他不应公开的材料。

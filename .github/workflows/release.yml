@@ -73,13 +73,6 @@ jobs:
           mkdir -p release-assets
           OUT="PetitDiary-${VERSION_NAME}-arm64-v8a.apk"
           cp "$APK" "release-assets/$OUT"
-          python3 scripts/make_update_manifest.py \
-            --apk "release-assets/$OUT" \
-            --version-code "${VERSION_CODE}" \
-            --version-name "${VERSION_NAME}" \
-            --tag "${GITHUB_REF_NAME}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --out release-assets/latest.json
           COMMIT="$(git rev-parse --short=7 HEAD)"
           PREVIOUS_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
           python3 scripts/make_release_body.py \

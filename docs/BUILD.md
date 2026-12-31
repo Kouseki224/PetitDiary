@@ -47,7 +47,7 @@ export ANDROID_HOME=/path/to/android-sdk
 | `./gradlew verifyAll` | 校验模型/数据 SHA-256、第三方声明同步与文本 UTF-8 无 BOM |
 | `./gradlew :app:assembleDebug` | 构建调试 APK |
 | `./gradlew :app:assembleRelease` | 构建 R8 混淆的 Release APK（未配置签名时为未签名包） |
-| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 85 项） |
+| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 90 项） |
 | `./gradlew :ocr-core:ocrSampleTest` | 使用内置样张运行 PP-OCR 链路测试 |
 
 可选构建参数：
@@ -58,7 +58,7 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:assembleDebug -Pbuild.abi=universal
 
 # 临时覆盖版本号（环境变量 BUILD_VERSION_NAME / BUILD_VERSION_CODE 同效）
-./gradlew :app:assembleDebug -Pbuild.versionName=1.1.2-rc1 -Pbuild.versionCode=148
+./gradlew :app:assembleDebug -Pbuild.versionName=1.1.3-rc1 -Pbuild.versionCode=149
 ```
 
 说明：默认只打包 `arm64-v8a`；`universal` 会同时包含 `arm64-v8a` 与 `x86_64`，APK 体积会明显增大。提交构建配置时请保持默认值。
@@ -116,21 +116,22 @@ keytool -genkeypair -v -keystore keystore/petitdiary-release.jks \
 
 ## 远程更新
 
-`gradle.properties` 中的 `updateManifestUrl` 默认指向 GitHub Releases 的稳定清单地址：
+`gradle.properties` 默认配置更新仓库：
 
 ```properties
-updateManifestUrl=https://github.com/Kouseki224/PetitDiary/releases/latest/download/latest.json
+updateRepository=Kouseki224/PetitDiary
+updateApiBaseUrl=https://api.github.com
 ```
 
-用户需在设置页手动点击「检查更新」才会联网；应用不会后台自动检查。Release 工作流会把 `latest.json` 与 APK、`SHA256SUMS.txt` 一起上传到 Release，`latest.json` 包含 `versionCode`、`versionName`、`apkUrl`、`size`、`sha256`、`minSupportedVersionCode`、`force`、`publishedAt`、`notes` 等字段，由 [scripts/make_update_manifest.py](../scripts/make_update_manifest.py) 根据实际 APK 生成。安装更新需要 `REQUEST_INSTALL_PACKAGES` 权限，首次安装时应用会引导用户到系统设置授权。若需要改用自己的更新源，可通过 `-PupdateManifestUrl=https://...` 覆盖或置空：
+用户需在设置页手动点击「检查更新」才会联网；应用不会后台自动检查。更新器请求 GitHub Releases API 的 `repos/<owner>/<repo>/releases/latest`，从 `tag_name` 读取版本号，按资产名选择 `arm64-v8a` APK，并优先使用资产 `digest` 的 SHA-256，缺失时读取 `SHA256SUMS.txt`。Release 只上传 APK 与 `SHA256SUMS.txt`，不包含 `latest.json`。GitHub 匿名 API 限额约 60 次/小时/IP，仅在手动检查时请求，受限时会提示稍后重试。安装更新需要 `REQUEST_INSTALL_PACKAGES` 权限，首次安装时应用会引导用户到系统设置授权。可通过 `-PupdateRepository=` 置空禁用更新检查，或用 `-PupdateApiBaseUrl=` 覆盖 API 地址（Release 只允许 HTTPS，Debug 可用 http 本地模拟）。
 
 ```properties
-updateManifestUrl=https://example.com/petitdiary/latest.json
+updateRepository=
 ```
 
 ## GitHub Actions
 
 - `.github/workflows/ci.yml`：在 push `main` / PR 或手动触发时运行 `verifyAll`、`:app:regressionTest`、`:ocr-core:ocrSampleTest` 与 `:app:assembleDebug`，不接触任何签名密钥，并自动上传 Debug APK Artifact（保留 14 天）。
-- `.github/workflows/release.yml`：推送 `v*` tag 时运行，强制校验 4 项签名 Secrets，验证 APK 签名后生成 `PetitDiary-<version>-arm64-v8a.apk`、`latest.json` 与 `SHA256SUMS.txt` 并创建 GitHub Release；缺少任一 Secret 会直接失败。
+- `.github/workflows/release.yml`：推送 `v*` tag 时运行，强制校验 4 项签名 Secrets，验证 APK 签名后生成 `PetitDiary-<version>-arm64-v8a.apk` 与 `SHA256SUMS.txt` 并创建 GitHub Release；缺少任一 Secret 会直接失败。
 - 首次推送后请确认两个 workflow 在 GitHub 上实际运行通过（尤其确认 `platforms;android-37.0` / `build-tools;37.0.0` 在 runner 上可安装）。
-- 仓库私有期间，Release 资产和 `latest.json` 需要 GitHub 登录才能访问，应用内更新下载不会生效；公开仓库后自动可访问。详见 [RELEASE.md](RELEASE.md)。
+- 仓库私有期间，Releases API 与下载资产需要 GitHub 登录，应用内更新不会生效；公开仓库后自动可访问。详见 [RELEASE.md](RELEASE.md)。

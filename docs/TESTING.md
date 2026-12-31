@@ -3,14 +3,14 @@
 ## 自动测试
 
 ```bash
-# 纯 JVM 回归测试（当前 85 项）
+# 纯 JVM 回归测试（当前 90 项）
 ./gradlew :app:regressionTest
 
 # OCR 样张链路（需要内置 samples/ref-full.png）
 ./gradlew :ocr-core:ocrSampleTest
 ```
 
-`regressionTest` 通过自定义 JavaExec 运行 JUnit 5 用例，覆盖文本清洗、待确认阈值、品质排序、焕彩归属、截图时间、模型资产格式等不依赖 Android 运行时的逻辑。
+`regressionTest` 通过自定义 JavaExec 运行 JUnit 5 用例，覆盖文本清洗、待确认阈值、品质排序、焕彩归属、截图时间、模型资产格式与更新版本/资产解析等不依赖 Android 运行时的逻辑。
 
 ## 真机验收清单
 
@@ -24,7 +24,7 @@
 - 背包图鉴、品质排序、焕彩展示与万象橱窗
 - 手动补录、截图上传 OCR、留影编辑/删除/关联
 - JSON 与图鉴导入导出（含旧导出文件）
-- 设置项、隐私说明、检查更新（已是最新 / 发现新版本 / 签名不一致提示 / 未授权安装权限引导）
+- 设置项、隐私说明、检查更新（GitHub Releases API：已是最新 / 发现新版本 / 限流或网络失败提示 / 签名不一致提示 / 未授权安装权限引导）
 
 ## 测试资产说明
 
