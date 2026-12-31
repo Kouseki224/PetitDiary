@@ -2,6 +2,7 @@ package io.github.kouseki224.petitdiary
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -67,6 +68,7 @@ import io.github.kouseki224.petitdiary.ui.theme.ThemeAccent
 import io.github.kouseki224.petitdiary.ui.theme.ThemeMode
 import io.github.kouseki224.petitdiary.ui.theme.UiStyle
 import io.github.kouseki224.petitdiary.util.AppNotificationIcons
+import io.github.kouseki224.petitdiary.util.RadiantSupport
 
 val LocalTabVisible = compositionLocalOf { true }
 
@@ -83,9 +85,13 @@ sealed interface Screen {
 }
 
 class MainActivity : ComponentActivity() {
+    private var pendingRadiantSpeciesId by mutableStateOf<String?>(null)
+    private var pendingRadiantSpeciesName by mutableStateOf<String?>(null)
+    private var pendingRadiantRequest by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        consumeRadiantIntent(intent)
         refreshLauncherIconIfNeeded()
         applyTaskDescription()
         enableEdgeToEdge()
@@ -93,6 +99,14 @@ class MainActivity : ComponentActivity() {
             var onboardingActive by rememberSaveable { mutableStateOf(!ServiceLocator.settings.onboardingDone) }
             var onboardingReplay by rememberSaveable { mutableStateOf(false) }
             val nav = remember { AppNav() }
+            LaunchedEffect(pendingRadiantRequest) {
+                if (pendingRadiantRequest <= 0) return@LaunchedEffect
+                val id = pendingRadiantSpeciesId
+                val name = pendingRadiantSpeciesName
+                pendingRadiantSpeciesId = null
+                pendingRadiantSpeciesName = null
+                nav.openRadiantSpecies(id, name)
+            }
             val finishOnboarding: (Boolean) -> Unit = { runHomeGuide ->
                 val settings = ServiceLocator.settings
                 settings.onboardingDone = true
@@ -196,6 +210,22 @@ class MainActivity : ComponentActivity() {
         syncFloatState()
         syncQuickControls()
         ServiceLocator.controller.setPaused(ServiceLocator.settings.paused)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeRadiantIntent(intent)
+    }
+
+    private fun consumeRadiantIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(RadiantSupport.EXTRA_OPEN_RADIANT, false) != true) return
+        pendingRadiantSpeciesId = intent.getStringExtra(RadiantSupport.EXTRA_RADIANT_SPECIES_ID)
+        pendingRadiantSpeciesName = intent.getStringExtra(RadiantSupport.EXTRA_RADIANT_SPECIES_NAME)
+        pendingRadiantRequest += 1
+        intent.removeExtra(RadiantSupport.EXTRA_OPEN_RADIANT)
+        intent.removeExtra(RadiantSupport.EXTRA_RADIANT_SPECIES_ID)
+        intent.removeExtra(RadiantSupport.EXTRA_RADIANT_SPECIES_NAME)
     }
 
     override fun onResume() {
@@ -547,12 +577,25 @@ class AppNav {
         private set
     var atlasRequest by mutableIntStateOf(0)
         private set
+    var radiantTargetRequest by mutableIntStateOf(0)
+        private set
+    var radiantTargetId by mutableStateOf<String?>(null)
+        private set
+    var radiantTargetName by mutableStateOf<String?>(null)
+        private set
     private val stack = mutableStateListOf<Screen>()
 
     fun canGoBack(): Boolean = stack.isNotEmpty()
 
     fun openAtlas() {
         atlasRequest++
+        toTab(Screen.Atlas)
+    }
+
+    fun openRadiantSpecies(speciesId: String?, speciesName: String?) {
+        radiantTargetId = speciesId
+        radiantTargetName = speciesName
+        radiantTargetRequest++
         toTab(Screen.Atlas)
     }
 

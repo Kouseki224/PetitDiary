@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -282,6 +283,18 @@ fun BackpackScreen(nav: AppNav) {
     val recordStats = remember(bagStats) { bagStats.mapValues { it.value.total } }
     LaunchedEffect(nav.atlasRequest) {
         if (nav.atlasRequest > 0) section = "atlas"
+    }
+    var handledRadiantRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(nav.radiantTargetRequest, all) {
+        if (nav.radiantTargetRequest > handledRadiantRequest && all.isNotEmpty()) {
+            handledRadiantRequest = nav.radiantTargetRequest
+            val target = nav.radiantTargetId?.let { id -> all.firstOrNull { it.id == id } }
+                ?: nav.radiantTargetName?.let { name -> all.firstOrNull { it.name == name } }
+            if (target != null) {
+                section = "backpack"
+                detail = target
+            }
+        }
     }
     BackHandler(enabled = tabVisible && section == "atlas") { section = "backpack" }
 

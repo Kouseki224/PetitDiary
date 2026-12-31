@@ -945,7 +945,7 @@ class RecognitionController(
                         val targetAccount = recentAutoRefs.lastOrNull { it.eventId == eventId }?.accountHash
                             ?: ServiceLocator.accounts.activeAccount
                         markRefRadiantHandled(eventId)
-                        handleRadiant(emission, notify, screenshot, targetAccount)
+                        handleRadiant(emission, screenshot, targetAccount)
                     }
                 }
             }
@@ -1319,7 +1319,7 @@ class RecognitionController(
                 val screenshot = ServiceLocator.settings.radiantScreenshotEnabled
                 if ((notify || screenshot) && !recent.radiantHandled) {
                     recent.radiantHandled = true
-                    handleRadiant(row, notify, screenshot, recent.accountHash)
+                    handleRadiant(row, screenshot, recent.accountHash)
                 }
                 statsFlow.update {
                     it.copy(
@@ -1379,7 +1379,7 @@ class RecognitionController(
                 val targetAccount = recentAutoRefs.lastOrNull { it.eventId == eventId }?.accountHash
                     ?: ServiceLocator.accounts.activeAccount
                 markRefRadiantHandled(eventId)
-                handleRadiant(row, notify, screenshot, targetAccount)
+                handleRadiant(row, screenshot, targetAccount)
             }
         }
     }
@@ -2075,12 +2075,12 @@ class RecognitionController(
         )
     }
 
-    private fun handleRadiant(emission: RowMatch, notify: Boolean, screenshot: Boolean, accountHash: String) {
+    private fun handleRadiant(emission: RowMatch, screenshot: Boolean, accountHash: String) {
         val ctx = ServiceLocator.appContext
         val name = emission.species?.name ?: emission.displayText.ifBlank { "未知物种" }
         val speciesId = emission.species?.id
         if (!screenshot) {
-            if (notify) RadiantSupport.notifyRadiant(ctx, name, false)
+            RadiantSupport.notifyRadiant(ctx, name, speciesId)
             return
         }
         // 从 MediaProjection 获取当前整屏帧，保留焕彩特写画面；失败时退回传入裁剪帧
@@ -2095,7 +2095,13 @@ class RecognitionController(
             } else {
                 false
             }
-            if (notify) RadiantSupport.notifyRadiant(ctx, name, saved)
+            RadiantSupport.notifyRadiant(
+                ctx,
+                name,
+                speciesId,
+                screenshotSaved = saved,
+                screenshotRequested = true,
+            )
         }
     }
 

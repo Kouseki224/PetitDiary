@@ -11,8 +11,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
 import io.github.kouseki224.petitdiary.MainActivity
 import io.github.kouseki224.petitdiary.data.AccountUidReader
 import io.github.kouseki224.petitdiary.di.ServiceLocator
@@ -37,7 +40,11 @@ data class RadiantShot(
 object RadiantSupport {
     private const val TAG = "RadiantSupport"
     private const val CHANNEL_ID = "radiant-alert"
-    private const val NOTIFICATION_ID = 4
+    private const val NOTIFICATION_TAG = "radiant-alert"
+    private const val NOTIFICATION_ID = 5
+    const val EXTRA_OPEN_RADIANT = "io.github.kouseki224.petitdiary.extra.OPEN_RADIANT"
+    const val EXTRA_RADIANT_SPECIES_ID = "radiant_species_id"
+    const val EXTRA_RADIANT_SPECIES_NAME = "radiant_species_name"
     private const val ALBUM_DIR = "种星日记"
     private const val SHOT_PREFS = "petitdiary-radiant-shots"
     private const val KEY_SHOTS = "shots"
@@ -48,7 +55,18 @@ object RadiantSupport {
     private val NEW_SHOT_NAME = Regex("^焕彩_.+_([0-9a-fA-F]{12}|default)_(\\d{8}-\\d{6}-\\d{3})\\.png$")
     private val LEGACY_SHOT_NAME = Regex("^焕彩_(.+)_(\\d{8}-\\d{6}-\\d{3})\\.png$")
 
-    fun notifyRadiant(context: Context, name: String, screenshotSaved: Boolean) {
+    fun notifyRadiant(
+        context: Context,
+        name: String,
+        speciesId: String? = null,
+        screenshotSaved: Boolean = false,
+        screenshotRequested: Boolean = false,
+    ) {
+        val suffix = when {
+            screenshotSaved -> " · 截图已保存到相册"
+            screenshotRequested -> " · 截图保存失败"
+            else -> ""
+        }
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -62,11 +80,15 @@ object RadiantSupport {
             }
             val openIntent = PendingIntent.getActivity(
                 context,
-                0,
-                Intent(context, MainActivity::class.java),
+                4100,
+                Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_OPEN_RADIANT, true)
+                    speciesId?.let { putExtra(EXTRA_RADIANT_SPECIES_ID, it) }
+                    putExtra(EXTRA_RADIANT_SPECIES_NAME, name)
+                },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val suffix = if (screenshotSaved) " · 截图已保存到相册" else ""
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(io.github.kouseki224.petitdiary.R.drawable.ic_stat_radiant)
                 .setContentTitle("焕彩个体出现了！")
@@ -74,8 +96,14 @@ object RadiantSupport {
                 .setContentIntent(openIntent)
                 .setAutoCancel(true)
             AppNotificationIcons.largeIcon(context)?.let { builder.setLargeIcon(it) }
-            manager.notify(NOTIFICATION_ID, builder.build())
+            manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, builder.build())
         }.onFailure { Log.w(TAG, "radiant notify failed", it) }
+        val toastText = "焕彩个体出现了：$name$suffix"
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                Toast.makeText(context.applicationContext, toastText, Toast.LENGTH_SHORT).show()
+            }.onFailure { Log.w(TAG, "radiant toast failed", it) }
+        }
     }
 
     // PNG 压缩 + MediaStore 写入，调用方需在 IO 线程执行并自行回收 bitmap
