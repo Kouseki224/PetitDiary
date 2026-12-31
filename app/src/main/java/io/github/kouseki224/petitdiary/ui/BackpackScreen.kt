@@ -276,8 +276,8 @@ fun BackpackScreen(nav: AppNav) {
     val tabVisible = LocalTabVisible.current
     val bagStats by rememberVisibleFlow(UiStateCache.bagStats, tabVisible, emptyMap())
     val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
-    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
-    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, "")
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, 0)
     val uiStyle = LocalUiStyle.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

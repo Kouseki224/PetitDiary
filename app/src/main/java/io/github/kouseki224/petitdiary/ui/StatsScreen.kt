@@ -125,7 +125,7 @@ fun StatsScreen(nav: AppNav) {
     var starWeights by remember { mutableStateOf(ServiceLocator.settings.starWeights) }
     var soupScope by remember { mutableStateOf(ServiceLocator.settings.soupScope) }
     var radiantSell by remember { mutableStateOf(ServiceLocator.settings.radiantSell) }
-    val activeAccount by rememberVisibleFlow(ServiceLocator.accounts.activeAccountFlow, tabVisible, ServiceLocator.accounts.activeAccountFlow.value)
+    val activeAccount by rememberVisibleFlow(ServiceLocator.accounts.activeAccountFlow, tabVisible, "")
     LaunchedEffect(soupTier, starWeights, soupScope, radiantSell, activeAccount) {
         UiStateCache.ensureStatsConfig()
     }

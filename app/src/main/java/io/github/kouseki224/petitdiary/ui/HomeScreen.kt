@@ -97,6 +97,7 @@ import io.github.kouseki224.petitdiary.data.SettingsRepository
 import io.github.kouseki224.petitdiary.data.Species
 import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.recognition.RecognitionController
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
@@ -186,9 +187,9 @@ fun HomeScreen(
     val tokens = LocalDiaryTokens.current
 
     val tabVisible = LocalTabVisible.current
-    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, ServiceLocator.captureActive.value)
-    val engineStats by rememberVisibleFlow(controller.stats, tabVisible, controller.stats.value)
-    val isPaused by rememberVisibleFlow(controller.isPausedFlow, tabVisible, controller.isPausedFlow.value)
+    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, false)
+    val engineStats by rememberVisibleFlow(controller.stats, tabVisible, RecognitionController.Stats())
+    val isPaused by rememberVisibleFlow(controller.isPausedFlow, tabVisible, false)
     val pendingCount by rememberVisibleFlow(UiStateCache.pendingCount, tabVisible, 0)
     val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
     val byCategory by rememberVisibleFlow(UiStateCache.todayByCategory, tabVisible, emptyList())
@@ -196,9 +197,9 @@ fun HomeScreen(
     val lastSession by rememberVisibleFlow(UiStateCache.lastSession, tabVisible, emptyList())
     val recordStats by rememberVisibleFlow(UiStateCache.recordStats, tabVisible, emptyMap())
     val overlay by rememberVisibleFlow(UiStateCache.overlay, tabVisible, null)
-    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
-    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, accounts.knownAccountsFlow.value)
-    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, "")
+    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, emptyList())
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, 0)
     val speciesList = io.github.kouseki224.petitdiary.ui.components.rememberSpeciesList()
 
     var showRecord by remember { mutableStateOf(false) }
@@ -210,13 +211,13 @@ fun HomeScreen(
     var autoPausePref by remember { mutableStateOf(ServiceLocator.settings.autoPause) }
     val todayProfit = overlay?.profit ?: 0.0
     val settings = ServiceLocator.settings
-    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, ServiceLocator.floatVisible.value)
-    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, ServiceLocator.floatConfigTickFlow.value)
+    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, false)
+    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, 0)
     var floatEnabled by remember { mutableStateOf(settings.floatEnabled) }
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
     }
-    val guideReplayTick by rememberVisibleFlow(ServiceLocator.homeGuideReplayTickFlow, tabVisible, ServiceLocator.homeGuideReplayTickFlow.value)
+    val guideReplayTick by ServiceLocator.homeGuideReplayTickFlow.collectAsStateWithLifecycle()
     var handledReplayTick by remember { mutableIntStateOf(guideReplayTick) }
     var guideStep by rememberSaveable { mutableStateOf<Int?>(null) }
     var guideAppearancePending by rememberSaveable { mutableStateOf(false) }

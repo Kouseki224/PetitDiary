@@ -122,9 +122,9 @@ fun SettingsScreen(
     val harvest = ServiceLocator.harvest
     val accounts = ServiceLocator.accounts
     val tabVisible = LocalTabVisible.current
-    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, accounts.activeAccountFlow.value)
-    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, accounts.knownAccountsFlow.value)
-    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, accounts.profileVersionFlow.value)
+    val activeAccount by rememberVisibleFlow(accounts.activeAccountFlow, tabVisible, "")
+    val knownAccounts by rememberVisibleFlow(accounts.knownAccountsFlow, tabVisible, emptyList())
+    val profileVersion by rememberVisibleFlow(accounts.profileVersionFlow, tabVisible, 0)
     var accountVersion by remember { mutableStateOf(0) }
     var showAccountEditor by remember { mutableStateOf(false) }
     var accountEditorTarget by remember { mutableStateOf<String?>(null) }
@@ -161,9 +161,9 @@ fun SettingsScreen(
     var usageGuideAppInfoFirst by remember { mutableStateOf(false) }
     var autoUidDetect by remember { mutableStateOf(settings.autoUidDetect) }
     val region = settings.region
-    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, ServiceLocator.floatVisible.value)
-    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, ServiceLocator.floatConfigTickFlow.value)
-    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, ServiceLocator.captureActive.value)
+    val floatVisible by rememberVisibleFlow(ServiceLocator.floatVisible, tabVisible, false)
+    val floatTick by rememberVisibleFlow(ServiceLocator.floatConfigTickFlow, tabVisible, 0)
+    val captureActive by rememberVisibleFlow(ServiceLocator.captureActive, tabVisible, false)
     LaunchedEffect(floatVisible, floatTick) {
         floatEnabled = settings.floatEnabled
         floatClickThrough = settings.floatClickThrough
