@@ -13,12 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSET_DIGESTS = {
     "app/src/main/assets/model/ppocr/det.onnx": "d5608df1f49e7bce2373266127c0171cfb55bcd97d2937ef46db17eeabf5c2f6",
     "app/src/main/assets/model/ppocr/rec.onnx": "3095a0b67a50723faaa977eda5694e1c560fa472d3f4972787dff6943986fdd9",
-    "app/src/main/assets/model/ppocr/keys.txt": "769e7fa79bb297b5f18d8dbd149e364a45bc61f2b3f574e5ea836f0b261c23a6",
+    "app/src/main/assets/model/ppocr/keys.txt": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
     "app/src/main/assets/model/beach/beachcombing_det_int8.onnx": "124a77bafd56f586640c2c97a89e3fa2cd95b32cc332da3d6e1d1d6ac17e7042",
     "app/src/main/assets/model/hud/hud_icon_tiny.bin": "9c3c945223c7920556268b715d231d2795114743d3064ba8087cc3e31d06931f",
     "app/src/main/assets/model/icon/backpack_item_int8.onnx": "946108e290619d41f34371af0ea7262e8f48eb00fc7ebbd7c80a256f5a2ab940",
     "app/src/main/assets/model/icon/backpack_item_bank.bin": "0c734c11ea14fcc274edc52f756fffc141419e3248316f06b1cd56a3ba941e2d",
-    "app/src/main/assets/catalog/catalog.json": "3eabc9568e5e6a17386b447177ecc2b3f17819a47919d3349b4597a8dd3ea53d",
+    "app/src/main/assets/catalog/catalog.json": "62c036b0570bcb91e3b5fb34f28f94b9428a7ef00e9613380c9ec8cd7fe68d15",
     "app/src/main/assets/catalog/prices.json": "a87484079d63ddeb4279e66c033b4420e637a5807d0089ba6415a1853b483804",
 }
 

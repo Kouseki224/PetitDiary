@@ -30,7 +30,7 @@
 | :--- | :--- | :---: | ---: | :--- | :--- |
 | `model/ppocr/det.onnx` | PP-OCRv6 文本检测 | 是（OCR） | `5000578` | `d5608df1f49e7bce2373266127c0171cfb55bcd97d2937ef46db17eeabf5c2f6` | PaddleOCR (`Apache-2.0`) / MaaCommonAssets (`MIT`) |
 | `model/ppocr/rec.onnx` | PP-OCRv6 文本识别 | 是（OCR） | `10627354` | `3095a0b67a50723faaa977eda5694e1c560fa472d3f4972787dff6943986fdd9` | PaddleOCR (`Apache-2.0`) / MaaCommonAssets (`MIT`) |
-| `model/ppocr/keys.txt` | PP-OCRv6 字典 | 是（OCR） | `93655` | `769e7fa79bb297b5f18d8dbd149e364a45bc61f2b3f574e5ea836f0b261c23a6` | PaddleOCR (`Apache-2.0`) / MaaCommonAssets (`MIT`) |
+| `model/ppocr/keys.txt` | PP-OCRv6 字典 | 是（OCR） | `74947` | `b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d` | PaddleOCR (`Apache-2.0`) / MaaCommonAssets (`MIT`) |
 | `model/beach/beachcombing_det_int8.onnx` | 赶海目标检测辅助 | 否（可选） | `4044920` | `124a77bafd56f586640c2c97a89e3fa2cd95b32cc332da3d6e1d1d6ac17e7042` | PetitMeow (`AGPL-3.0-only`)，见 `model/beach/NOTICE.txt` |
 | `model/hud/hud_icon_tiny.bin` | HUD 工具/钓鱼状态辅助 | 否（可选） | `81368` | `9c3c945223c7920556268b715d231d2795114743d3064ba8087cc3e31d06931f` | PetitMeow (`AGPL-3.0-only`)，见 `model/hud/NOTICE.txt` |
 | `model/icon/backpack_item_int8.onnx` | 图标物种/品质兜底 | 否（可选） | `2314491` | `946108e290619d41f34371af0ea7262e8f48eb00fc7ebbd7c80a256f5a2ab940` | PetitMeow (`AGPL-3.0-only`)，见 `model/icon/NOTICE.txt` |
@@ -40,7 +40,7 @@
 
 | 路径 | 内容 | 体积/数量 | SHA-256 或说明 |
 | :--- | :--- | :--- | :--- |
-| `app/src/main/assets/catalog/catalog.json` | 物种图鉴数据（317 条） | 98,461 B | `3eabc9568e5e6a17386b447177ecc2b3f17819a47919d3349b4597a8dd3ea53d`；参考星布谷地 BWIKI 等公开图鉴资料整理 |
+| `app/src/main/assets/catalog/catalog.json` | 物种图鉴数据（317 条） | 94,330 B | `62c036b0570bcb91e3b5fb34f28f94b9428a7ef00e9613380c9ec8cd7fe68d15`；参考星布谷地 BWIKI 等公开图鉴资料整理 |
 | `app/src/main/assets/catalog/prices.json` | 物品价格/回收数据（317 条 + 非生物名单） | 34,303 B | `a87484079d63ddeb4279e66c033b4420e637a5807d0089ba6415a1853b483804`；鱼类价格与 PetitMeow `fish_prices.json`（来源种星手帐 loomix.fun，CC BY-NC-SA 4.0）一致/整理自该数据 |
 | `app/src/main/assets/catalog/icons/*.webp` | 物种图标（317 个文件） | 2,984,832 B | 参考星布谷地 BWIKI 等公开图鉴资料整理；游戏图标素材，不逐个列哈希 |
 | `app/src/main/assets/theme/*.webp` | 主题角色/树图片（7 个文件） | 49,776 B | 参考星布谷地 BWIKI 等公开角色立绘/花树资料裁切整理 |
