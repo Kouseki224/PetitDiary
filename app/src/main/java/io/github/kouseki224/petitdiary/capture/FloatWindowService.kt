@@ -140,6 +140,11 @@ class FloatWindowService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_HIDE -> stopSelf(startId)
@@ -229,6 +234,7 @@ class FloatWindowService : Service() {
                 stopSelf()
                 return
             }
+        if (permissionFlowHidden) root.visibility = View.GONE
         if (ServiceLocator.settings.floatClickThrough) ensureHandle()
         showDragHintOnce()
         startPolling()
@@ -284,6 +290,7 @@ class FloatWindowService : Service() {
         capsule = root
         applyConfigTo(p)
         applyExpandedState()
+        if (permissionFlowHidden) root.visibility = View.GONE
         builtThemeKey = themeKey()
         runCatching { mgr.addView(root, p) }
         if (expanded) root.post { clampWindowIntoBounds() }
@@ -666,6 +673,8 @@ class FloatWindowService : Service() {
                 Toast.makeText(this, "已停止记录", Toast.LENGTH_SHORT).show()
                 uiHandler.postDelayed({ applySnapshot(lastSnapshot) }, 500L)
             } else {
+                collapseForPermissionFlow()
+                FloatWindowService.setPermissionFlowHidden(true)
                 runCatching {
                     startActivity(
                         Intent(this, CapturePermissionActivity::class.java)
@@ -675,6 +684,9 @@ class FloatWindowService : Service() {
                                         Intent.FLAG_ACTIVITY_NO_ANIMATION,
                             ),
                     )
+                }.onFailure {
+                    FloatWindowService.setPermissionFlowHidden(false)
+                    Toast.makeText(this, "无法打开录屏授权：${it.message ?: "请重试"}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -894,6 +906,34 @@ class FloatWindowService : Service() {
             }
         }
         if (expanded) hideDragTip()
+    }
+
+    private fun collapseForPermissionFlow() {
+        if (expanded) {
+            expanded = false
+            applyExpandedState()
+        }
+        hideDragTip()
+    }
+
+    private fun applyPermissionFlowHidden(hidden: Boolean) {
+        if (hidden) {
+            collapseForPermissionFlow()
+            capsule?.visibility = View.GONE
+            handleView?.visibility = View.GONE
+            return
+        }
+        collapseForPermissionFlow()
+        capsule?.visibility = View.VISIBLE
+        handleView?.visibility = View.VISIBLE
+        val p = params
+        if (p != null && capsule != null) {
+            applyPosition(p)
+            runCatching { wm?.updateViewLayout(capsule, p) }
+            positionHandle(p)
+        }
+        applySnapshot(lastSnapshot)
+        capsule?.post { clampWindowIntoBounds() }
     }
 
     private fun hideDragTip() {
@@ -1390,6 +1430,7 @@ class FloatWindowService : Service() {
         }
         handleView = view
         handleParams = hp
+        if (permissionFlowHidden) view.visibility = View.GONE
         runCatching { mgr.addView(view, hp) }.onFailure {
             handleView = null
             handleParams = null
@@ -1551,6 +1592,7 @@ class FloatWindowService : Service() {
         runCatching { capsule?.let { wm?.removeView(it) } }
         capsule = null
         wm = null
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
 
@@ -1677,6 +1719,18 @@ class FloatWindowService : Service() {
         const val ACTION_PRIMARY = 0
         const val ACTION_OUTLINE = 1
         const val ACTION_DANGER = 2
+        @Volatile private var activeInstance: FloatWindowService? = null
+        @Volatile private var permissionFlowHidden = false
+
+        fun setPermissionFlowHidden(hidden: Boolean) {
+            permissionFlowHidden = hidden
+            val svc = activeInstance ?: return
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                svc.applyPermissionFlowHidden(hidden)
+            } else {
+                svc.uiHandler.post { svc.applyPermissionFlowHidden(hidden) }
+            }
+        }
 
         fun sync(context: Context, enabled: Boolean) {
             ServiceLocator.setFloatVisible(enabled)

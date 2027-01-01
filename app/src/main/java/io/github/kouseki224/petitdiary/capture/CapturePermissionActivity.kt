@@ -53,6 +53,7 @@ class CapturePermissionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FloatWindowService.setPermissionFlowHidden(true)
         val settings = ServiceLocator.settings
         val themeMode = runCatching { ThemeMode.valueOf(settings.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
         val uiStyle = UiStyle.fromKey(settings.uiStyle)
@@ -117,24 +118,11 @@ class CapturePermissionActivity : ComponentActivity() {
                             TextButton(onClick = { finishAndRemoveTask() }) { Text("取消") }
                         },
                     )
-                    Guide.Projection -> AlertDialog(
-                        onDismissRequest = { finishAndRemoveTask() },
-                        title = { Text(CaptureConsentGuide.TITLE, fontWeight = FontWeight.W800) },
-                        text = {
-                            Text(
-                                CaptureConsentGuide.message(),
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp,
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                guide = null
-                                launchProjection()
-                            }) { Text(CaptureConsentGuide.CONFIRM) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { finishAndRemoveTask() }) { Text(CaptureConsentGuide.CANCEL) }
+                    Guide.Projection -> CaptureConsentDialog(
+                        onDismiss = { finishAndRemoveTask() },
+                        onSelect = { mode ->
+                            guide = null
+                            launchProjection(mode)
                         },
                     )
                     null -> Unit
@@ -164,10 +152,9 @@ class CapturePermissionActivity : ComponentActivity() {
         guide = Guide.Projection
     }
 
-    private fun launchProjection() {
+    private fun launchProjection(mode: CaptureShareMode) {
         runCatching {
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-            projectionLauncher.launch(manager.createScreenCaptureIntent())
+            projectionLauncher.launch(CaptureConsentGuide.createScreenCaptureIntent(this, mode))
         }.onFailure { finishAndRemoveTask() }
     }
 
@@ -189,5 +176,12 @@ class CapturePermissionActivity : ComponentActivity() {
                 showUsageGuide()
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            FloatWindowService.setPermissionFlowHidden(false)
+        }
+        super.onDestroy()
     }
 }

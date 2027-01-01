@@ -318,6 +318,7 @@ private fun AppRoot(
     val projectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        io.github.kouseki224.petitdiary.capture.FloatWindowService.setPermissionFlowHidden(false)
         val data = result.data
         if (result.resultCode != 0 && data != null) {
             runCatching { io.github.kouseki224.petitdiary.capture.CaptureService.start(context, result.resultCode, data) }
@@ -331,10 +332,16 @@ private fun AppRoot(
     var showProjectionGuide by remember { mutableStateOf(false) }
     var usageGuideAppInfoFirst by remember { mutableStateOf(false) }
     var pendingStartAfterUsage by remember { mutableStateOf(false) }
-    val launchProjection: () -> Unit = {
-        val manager =
-            context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        projectionLauncher.launch(manager.createScreenCaptureIntent())
+    val launchProjection: (io.github.kouseki224.petitdiary.capture.CaptureShareMode) -> Unit = { mode ->
+        io.github.kouseki224.petitdiary.capture.FloatWindowService.setPermissionFlowHidden(true)
+        runCatching {
+            projectionLauncher.launch(
+                io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.createScreenCaptureIntent(context, mode)
+            )
+        }.onFailure {
+            io.github.kouseki224.petitdiary.capture.FloatWindowService.setPermissionFlowHidden(false)
+            android.widget.Toast.makeText(context, "无法打开录屏授权：${it.message ?: "请重试"}", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
     val startProjection: () -> Unit = { showProjectionGuide = true }
     val startCapture: () -> Unit = {
@@ -442,26 +449,11 @@ private fun AppRoot(
     }
 
     if (showProjectionGuide) {
-        AlertDialog(
-            onDismissRequest = { showProjectionGuide = false },
-            title = { Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.TITLE, fontWeight = FontWeight.W800) },
-            text = {
-                Text(
-                    io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.message(),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showProjectionGuide = false
-                    launchProjection()
-                }) { Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.CONFIRM) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showProjectionGuide = false }) {
-                    Text(io.github.kouseki224.petitdiary.capture.CaptureConsentGuide.CANCEL)
-                }
+        io.github.kouseki224.petitdiary.capture.CaptureConsentDialog(
+            onDismiss = { showProjectionGuide = false },
+            onSelect = { mode ->
+                showProjectionGuide = false
+                launchProjection(mode)
             },
         )
     }
