@@ -10,6 +10,8 @@ A local-first harvest diary and collection companion for *Petit Planet* (星布�
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B%20%C2%B7%20PC%20planned-informational.svg)](#requirements)
+[![Downloads](https://img.shields.io/github/downloads/Kouseki224/PetitDiary/total?label=downloads&color=2ea44f)](https://github.com/Kouseki224/PetitDiary/releases)
+![QQ Group](https://img.shields.io/badge/QQ%20Group-1134472532-12B7F5)
 
 </div>
 
