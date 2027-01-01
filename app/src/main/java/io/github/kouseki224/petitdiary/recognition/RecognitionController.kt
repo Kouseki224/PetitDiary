@@ -2100,13 +2100,16 @@ class RecognitionController(
                 )
             }
         }
-        // 整行带额外前后缀时按最长包含匹配，仍优先完整长名
-        val contained = catalog.longestContainedSpecies(fullCleaned)
+        // 整行带额外前后缀时按最长包含匹配，仍优先完整长名；
+        // 仅接受带获得/数量标记的弹窗行且交给图标复核，避免普通界面长句里出现物种名就直接入账
+        val contained = if (ToastText.hasGainMarkers(rawJoined) || ToastText.hasGainMarkers(spacedJoined)) {
+            catalog.longestContainedSpecies(fullCleaned)
+        } else null
         if (contained != null) {
             return RowMatch(
                 key = contained.id, displayText = contained.name, species = contained,
-                fuzzy = false, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
-                ocrCandidate = contained, ocrConfident = true, consensus = "ocr-contained",
+                fuzzy = true, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
+                ocrCandidate = contained, ocrConfident = false, consensus = "ocr-contained",
             )
         }
         // PP-OCRv6 图鉴闭集 CTC 评分优先；低置信时不直接返回，继续用原文精确/模糊与图标证据兜底
