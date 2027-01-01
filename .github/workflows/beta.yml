@@ -1,0 +1,150 @@
+name: Beta Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: true
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve beta version
+        id: version
+        run: |
+          BASE_VERSION="$(sed -n 's/.*val appVersionName = versionNameOverride.ifBlank { "\([^"]*\)" }.*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$BASE_VERSION"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          BETA_VERSION="${BASE_VERSION}-beta.${GITHUB_RUN_NUMBER}.${SHORT_SHA}"
+          echo "base_version=${BASE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "beta_version=${BETA_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate and decode release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required repository secret: ${name}"
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/petitdiary-release.jks"
+          test -s "$RUNNER_TEMP/petitdiary-release.jks"
+
+      - name: Verify, test and build signed beta APK
+        env:
+          PETITDIARY_KEYSTORE_FILE: ${{ runner.temp }}/petitdiary-release.jks
+          PETITDIARY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PETITDIARY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PETITDIARY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew verifyAll :app:regressionTest :app:assembleRelease -Pbuild.abi=arm64-v8a \
+            -Pbuild.versionName="${{ steps.version.outputs.beta_version }}" \
+            -x lintVitalAnalyzeRelease -x lintVitalRelease -x lintVitalReportRelease --console=plain
+
+      - name: Verify signature and prepare beta assets
+        id: assets
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
+          EXPECTED_CERT_SHA256="39df9f723695414423479650c99c4f464b287d91cb528af704001ab305212188"
+          if ! grep -qi "$EXPECTED_CERT_SHA256" "$RUNNER_TEMP/apk-certs.txt"; then
+            echo "::error::Beta APK certificate does not match expected PetitDiary release certificate"
+            exit 1
+          fi
+          BADGING="$("$AAPT2" dump badging "$APK")"
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")"
+          VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")"
+          test -n "$VERSION_CODE"
+          test "$VERSION_NAME" = "${{ steps.version.outputs.beta_version }}"
+          mkdir -p release-assets
+          OUT="PetitDiary-${VERSION_NAME}-arm64-v8a.apk"
+          cp "$APK" "release-assets/$OUT"
+          (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          SHA256="$(sha256sum "release-assets/$OUT" | awk '{print $1}')"
+          echo "apk_name=${OUT}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          ls -lh release-assets
+
+      - name: Prepare beta release notes
+        run: |
+          cat > "$RUNNER_TEMP/beta-body.md" <<EOF
+          ### PetitDiary Beta 测试版
+
+          基于 \`main\` 最新提交自动构建的测试包，可能包含尚未经过完整验证的改动，仅供测试与反馈使用。
+
+          | 项目 | 内容 |
+          | --- | --- |
+          | 版本 | \`${{ steps.version.outputs.beta_version }}\`（\`versionCode ${{ steps.assets.outputs.version_code }}\`） |
+          | 提交 | [\`${{ steps.version.outputs.short_sha }}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) |
+          | 构建 | [Actions #${GITHUB_RUN_NUMBER}](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) |
+          | 签名 | 与正式版相同的 Release 签名 |
+
+          ### 下载
+
+          | 文件 | 说明 |
+          | --- | --- |
+          | \`${{ steps.assets.outputs.apk_name }}\` | Android 10+ / \`arm64-v8a\` 测试安装包 |
+          | \`SHA256SUMS.txt\` | APK 的 SHA-256 校验值 |
+
+          APK SHA-256：\`${{ steps.assets.outputs.sha256 }}\`
+
+          > 测试版不会进入应用内「检查更新」；正式版仍以 GitHub Releases 的 latest 为准。
+          > 安装新测试包时如提示签名不一致，请先卸载旧测试包；正式版与测试版使用相同签名。
+          EOF
+          test -s "$RUNNER_TEMP/beta-body.md"
+
+      - name: Upload beta APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PetitDiary-beta-${{ steps.version.outputs.beta_version }}
+          path: release-assets/*
+          retention-days: 30
+
+      - name: Publish rolling beta pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view beta --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete beta --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          fi
+          gh release create beta release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "PetitDiary Beta" \
+            --notes-file "$RUNNER_TEMP/beta-body.md" \
+            --prerelease \
+            --latest=false

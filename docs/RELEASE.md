@@ -40,6 +40,16 @@ Release 资产固定包含两项：APK 与 `SHA256SUMS.txt`（APK 的 SHA-256 �
 
 > tag 必须为 `v<versionName>`；不一致时 Release 工作流会直接失败，应用内更新也按 tag 与当前 `versionName` 比较版本。Release 的 `### 更新内容` 小节会被应用读取为更新说明，提交说明请保持简短，避免长段落。
 
+### 自动 Beta 测试包
+
+`.github/workflows/beta.yml` 会在每次 push `main` 或手动触发时自动构建测试包：
+
+- 使用与正式版相同的 4 个签名 Secrets 构建 signed `arm64-v8a` Release APK；
+- 版本名为 `<当前 versionName>-beta.<run_number>.<short_sha>`，沿用当前 `versionCode` 与正式签名，可覆盖安装旧 Beta 或同 versionCode 正式版；
+- 固定下载入口为预发布页 [releases/tag/beta](https://github.com/Kouseki224/PetitDiary/releases/tag/beta)，每次构建覆盖更新，同时上传 Actions Artifact；
+- 标记为 `prerelease`，不会进入 GitHub `releases/latest`，因此不会推送到应用内正式版更新检查；
+- 需要配置与 Release 相同的 `ANDROID_KEYSTORE_*` 4 项 Secrets；构建失败时保留上一次可用的 Beta 包。
+
 ## 测试与预发布
 
 正式发布前可先用 `Android CI` 的 Debug Artifact 或本地 Release 构建验证，确认稳定后再推送 `v<versionName>` tag 产出正式 Release。
