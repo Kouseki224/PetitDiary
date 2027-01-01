@@ -81,6 +81,7 @@ import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.AppTabBar
 import io.github.kouseki224.petitdiary.ui.components.rememberVisibleFlow
+import io.github.kouseki224.petitdiary.ui.components.rememberGameDayKey
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
 import io.github.kouseki224.petitdiary.ui.components.ThemeMark
@@ -97,11 +98,12 @@ private val CoinColor = Color(0xFFDD9A2B)
 fun StatsScreen(nav: AppNav) {
     val stats = remember { StatsRepository.get(ServiceLocator.appContext) }
     val tabVisible = LocalTabVisible.current
+    val todayKey = rememberGameDayKey()
     val bundle by rememberVisibleFlow(UiStateCache.statsBundle, tabVisible, null)
     var detailed by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
     var statsRange by remember { mutableStateOf(StatsRange.ALL) }
-    var statsDayKey by remember { mutableStateOf(stats.todayKey()) }
+    var statsDayKey by remember { mutableStateOf(todayKey) }
     var statsSessionId by remember { mutableStateOf<Long?>(null) }
     var simpleSort by remember { mutableStateOf("rarity") }
     var soupTier by remember { mutableStateOf(ServiceLocator.settings.soupTier) }
@@ -111,6 +113,11 @@ fun StatsScreen(nav: AppNav) {
     val activeAccount by rememberVisibleFlow(ServiceLocator.accounts.activeAccountFlow, tabVisible, "")
     LaunchedEffect(soupTier, starWeights, soupScope, radiantSell, activeAccount) {
         UiStateCache.ensureStatsConfig()
+    }
+    var lastTodayKey by remember { mutableStateOf(todayKey) }
+    LaunchedEffect(todayKey) {
+        if (statsDayKey == lastTodayKey) statsDayKey = todayKey
+        lastTodayKey = todayKey
     }
 
     Scaffold(
@@ -122,8 +129,8 @@ fun StatsScreen(nav: AppNav) {
             statsSessionId?.takeIf { id -> data.sessions.any { it.sessionId == id } } ?: data.sessions.firstOrNull()?.sessionId
         }
         val scoped = if (b != null) {
-            remember(b, statsRange, effectiveSessionId, statsDayKey) {
-                scopeStatsBundle(stats, b, statsRange, effectiveSessionId, stats.todayKey(), statsDayKey)
+            remember(b, statsRange, effectiveSessionId, statsDayKey, todayKey) {
+                scopeStatsBundle(stats, b, statsRange, effectiveSessionId, todayKey, statsDayKey)
             }
         } else null
         val scopeBar: @Composable () -> Unit = {
@@ -223,6 +230,7 @@ fun StatsScreen(nav: AppNav) {
                         range = statsRange,
                         scopedDay = scoped.day,
                         periodLabel = scoped.periodLabel,
+                        todayKey = todayKey,
                         onPickDay = { statsDayKey = it },
                         scopeBar = scopeBar,
                     )
@@ -568,9 +576,11 @@ private fun DayPickerSheet(
 ) {
     val tokens = LocalDiaryTokens.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val today = remember { LocalDate.now() }
-    val todayKey = remember(today) { today.toString() }
-    val selectedDate = remember(selectedDayKey) {
+    val todayKey = rememberGameDayKey()
+    val today = remember(todayKey) {
+        runCatching { LocalDate.parse(todayKey) }.getOrNull() ?: LocalDate.now()
+    }
+    val selectedDate = remember(selectedDayKey, today) {
         runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: today
     }
     val currentMonth = remember(today) { YearMonth.from(today) }
@@ -1156,7 +1166,8 @@ internal fun StatsScopeBar(
         }
         if (selected == StatsRange.DAY) {
             Spacer(Modifier.height(7.dp))
-            val key = selectedDayKey.ifBlank { ServiceLocator.stats.todayKey() }
+            val gameDayKey = rememberGameDayKey()
+            val key = selectedDayKey.ifBlank { gameDayKey }
             var showDayPicker by remember { mutableStateOf(false) }
             Row(
                 Modifier

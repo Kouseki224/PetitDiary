@@ -34,6 +34,9 @@ class NameFuzzyTest {
         NameFuzzy.Entry("赤魟", "fish"),
         NameFuzzy.Entry("多鳞沙粒魟", "fish"),
         NameFuzzy.Entry("花尾燕魟", "fish"),
+        NameFuzzy.Entry("招潮蟹", "shore"),
+        NameFuzzy.Entry("清白招潮蟹", "shore"),
+        NameFuzzy.Entry("丑招潮蟹", "shore"),
     )
 
     private fun fuzzy(text: String) = NameFuzzy.find(text, entries, allowNear = true) as NameFuzzy.Result.Fuzzy
@@ -69,6 +72,8 @@ class NameFuzzyTest {
         assertTrue(names.containsAll(listOf("虹鳟", "金鳟", "樱鳟", "红鲑")))
         val tang = ambiguous("螗螂").names
         assertTrue(tang.containsAll(listOf("螳螂", "蜣螂")))
+        val crab = ambiguous("招潮蟹").names
+        assertTrue(crab.containsAll(listOf("清白招潮蟹", "丑招潮蟹")))
     }
 
     @Test

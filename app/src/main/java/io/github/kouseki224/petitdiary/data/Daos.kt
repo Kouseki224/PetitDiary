@@ -21,9 +21,9 @@ interface SessionDao {
     @Query(
         "SELECT * FROM sessions WHERE accountHash = :accountHash AND EXISTS (" +
             "SELECT 1 FROM events WHERE events.sessionId = sessions.id AND events.accountHash = :accountHash AND events.status = 'confirmed') " +
-            "ORDER BY startedAt DESC LIMIT :limit",
+            "ORDER BY startedAt DESC",
     )
-    fun sessionsWithConfirmed(accountHash: String, limit: Int): Flow<List<SessionEntity>>
+    fun allSessionsWithConfirmed(accountHash: String): Flow<List<SessionEntity>>
 
     @Query("SELECT * FROM sessions WHERE id = :id")
     suspend fun byId(id: Long): SessionEntity?
@@ -95,10 +95,12 @@ interface EventDao {
     fun confirmedTotal(accountHash: String): Flow<Int>
 
     @Query(
-        "SELECT sessionId AS sessionId, category AS category, SUM(quantity) AS n, " +
+        "SELECT sessionId AS sessionId, " +
+            "strftime('%Y-%m-%d', (capturedAt / 1000) - 21600, 'unixepoch', 'localtime') AS dayKey, " +
+            "category AS category, SUM(quantity) AS n, " +
             "COALESCE(SUM(CASE WHEN isRadiant = 1 THEN quantity ELSE 0 END), 0) AS radiant " +
             "FROM events WHERE accountHash = :accountHash AND status = 'confirmed' AND sessionId IS NOT NULL " +
-            "GROUP BY sessionId, category",
+            "GROUP BY sessionId, dayKey, category",
     )
     fun sessionCategoryCounts(accountHash: String): Flow<List<SessionCategoryCount>>
 
@@ -138,6 +140,9 @@ interface EventDao {
 
     @Query("SELECT * FROM events WHERE accountHash = :accountHash AND status != 'deleted' ORDER BY capturedAt")
     suspend fun allForExport(accountHash: String): List<HarvestEventEntity>
+
+    @Query("SELECT * FROM events")
+    suspend fun allEvents(): List<HarvestEventEntity>
 
     @Query("UPDATE events SET status = 'deleted' WHERE sessionId IN (:ids)")
     suspend fun softDeleteBySessions(ids: List<Long>)
@@ -180,7 +185,13 @@ data class CategoryCount(val k: String?, val n: Int)
 
 data class SpeciesBagRow(val k: String?, val totalQty: Int, val radiantQty: Int, val manualRadiantQty: Int, val lastAt: Long?)
 
-data class SessionCategoryCount(val sessionId: Long?, val category: String, val n: Int, val radiant: Int = 0)
+data class SessionCategoryCount(
+    val sessionId: Long?,
+    val category: String,
+    val n: Int,
+    val radiant: Int = 0,
+    val dayKey: String = "",
+)
 
 @Dao
 interface RevisionDao {

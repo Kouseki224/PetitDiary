@@ -42,11 +42,15 @@ class DiaryApp : Application() {
                 val activeHash = accounts.activeAccount
                 io.github.kouseki224.petitdiary.util.RadiantSupport.migrateLegacyShotsTo(this@DiaryApp, activeHash)
             }.onFailure { android.util.Log.w("DiaryApp", "legacy radiant shots migration failed", it) }
-            runCatching { ServiceLocator.harvest.pruneEmptySessions() }
-                .onFailure { android.util.Log.w("DiaryApp", "prune empty sessions failed", it) }
             val ok = runCatching { ServiceLocator.catalog.loadBundled(this@DiaryApp) }
                 .onFailure { android.util.Log.e("DiaryApp", "catalog load failed", it) }
                 .isSuccess
+            if (ok) {
+                runCatching { ServiceLocator.harvest.repairEventDataIfNeeded() }
+                    .onFailure { android.util.Log.w("DiaryApp", "event data repair failed", it) }
+            }
+            runCatching { ServiceLocator.harvest.pruneEmptySessions() }
+                .onFailure { android.util.Log.w("DiaryApp", "prune empty sessions failed", it) }
             if (ok) {
                 delay(500)
                 runCatching {

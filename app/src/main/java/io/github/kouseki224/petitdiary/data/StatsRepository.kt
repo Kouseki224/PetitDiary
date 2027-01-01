@@ -2,6 +2,7 @@ package io.github.kouseki224.petitdiary.data
 
 import android.content.Context
 import io.github.kouseki224.petitdiary.di.ServiceLocator
+import io.github.kouseki224.petitdiary.util.TimeUtil
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -188,17 +189,31 @@ class StatsRepository private constructor(context: Context) {
 
     private fun qty(e: HarvestEventEntity): Int = e.quantity.coerceAtLeast(1)
 
+    private fun resolveSpecies(event: HarvestEventEntity, speciesMap: Map<String, Species>): Species? {
+        val byId = event.speciesId?.let { speciesMap[it] }
+        val rawName = event.nameSnapshot.trim()
+        val byName = rawName.takeIf { it.isNotEmpty() }?.let { catalog.exactMatch(it) }
+        return when {
+            byName != null && (byId == null || byName.id != byId.id) -> byName
+            byId != null -> byId
+            else -> byName
+        }
+    }
+
     private fun toSpeciesStats(
         events: List<HarvestEventEntity>,
         speciesMap: Map<String, Species>,
     ): List<SpeciesStat> {
         val out = mutableListOf<SpeciesStat>()
-        val linked = events.filter { it.speciesId != null && speciesMap.containsKey(it.speciesId) }
-        linked.groupBy { it.speciesId!! }.forEach { (id, evs) ->
-            val sp = speciesMap[id] ?: return@forEach
+        val resolved = events.map { it to resolveSpecies(it, speciesMap) }
+        val linked = resolved.filter { it.second != null }
+        linked.groupBy { it.second!!.id }.forEach { (id, pairs) ->
+            val sp = pairs.first().second ?: return@forEach
+            val evs = pairs.map { it.first }
             val pe = prices[sp.name]
-            val q = evs.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
-                ?: sp.quality ?: Quality.UNKNOWN
+            val q = sp.quality?.takeIf { it in Quality.ALL && it != Quality.UNKNOWN }
+                ?: evs.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
+                ?: Quality.UNKNOWN
             val firstAt = evs.minOfOrNull { it.capturedAt }
             out += SpeciesStat(
                 name = sp.name, category = sp.category, quality = q, count = evs.sumOf(::qty),
@@ -214,7 +229,7 @@ class StatsRepository private constructor(context: Context) {
             )
         }
         // 未关联图鉴的已确认记录（待确认页「确认记录」或图鉴更新后找不到物种）也计入排行，但不估价
-        val unlinked = events.filter { it.speciesId == null || !speciesMap.containsKey(it.speciesId) }
+        val unlinked = resolved.filter { it.second == null }.map { it.first }
         unlinked.groupBy { it.nameSnapshot.trim().ifEmpty { "未识别记录" } }.forEach { (name, evs) ->
             val q = evs.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
                 ?: speciesMap.values.firstOrNull { it.name == name }?.quality
@@ -273,16 +288,7 @@ class StatsRepository private constructor(context: Context) {
         )
     }
 
-    private fun currentGameDayStartTs(now: Long): Long {
-        val c = Calendar.getInstance()
-        c.timeInMillis = now
-        c.set(Calendar.HOUR_OF_DAY, 6)
-        c.set(Calendar.MINUTE, 0)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        if (c.timeInMillis > now) c.add(Calendar.DAY_OF_YEAR, -1)
-        return c.timeInMillis
-    }
+    private fun currentGameDayStartTs(now: Long): Long = TimeUtil.gameDayStartTs(now)
 
     private fun hourOf(ts: Long): Int {
         val c = Calendar.getInstance()
@@ -297,12 +303,29 @@ class StatsRepository private constructor(context: Context) {
         val speciesMap = catalog.all().associateBy { it.id }
         val stats = toSpeciesStats(events, speciesMap)
 
-        val sessions = harvest.allSessions().mapNotNull { s ->
+        val rawSessions = harvest.allSessions()
+        val now = System.currentTimeMillis()
+        val dayDurations = mutableMapOf<String, Long>()
+        val sessions = rawSessions.mapNotNull { s ->
             val evs = eventsBySession[s.id] ?: return@mapNotNull null
             val list = toSpeciesStats(evs, speciesMap)
-            val durSecs = io.github.kouseki224.petitdiary.util.TimeUtil.effectiveDurationMs(
-                s.startedAt, s.endedAt ?: System.currentTimeMillis(), s.interruptionRanges,
+            val end = s.endedAt ?: now
+            val durSecs = TimeUtil.effectiveDurationMs(
+                s.startedAt, end, s.interruptionRanges,
             ) / 1000
+            if (end > s.startedAt) {
+                for (dayKey in evs.map { gameDay(it.capturedAt) }.distinct()) {
+                    val dayStart = TimeUtil.gameDayStartTsForKey(dayKey)
+                    val dayEnd = TimeUtil.nextGameDayStartTsForKey(dayKey)
+                    if (dayStart <= 0L || dayEnd <= dayStart) continue
+                    val sliceStart = maxOf(s.startedAt, dayStart)
+                    val sliceEnd = minOf(end, dayEnd)
+                    val sliceSecs = if (sliceEnd > sliceStart) {
+                        TimeUtil.effectiveDurationMs(sliceStart, sliceEnd, s.interruptionRanges) / 1000
+                    } else 0L
+                    dayDurations[dayKey] = (dayDurations[dayKey] ?: 0L) + sliceSecs
+                }
+            }
             val prof = calcProfit(list, durSecs)
             val sessionCount = evs.sumOf(::qty)
             SessionStat(
@@ -312,11 +335,9 @@ class StatsRepository private constructor(context: Context) {
             )
         }.sortedByDescending { it.startedAt }
 
-        val sessionsByDay = sessions.groupBy { gameDay(it.startedAt) }
         val days = events.groupBy { gameDay(it.capturedAt) }.map { (key, evs) ->
             val list = toSpeciesStats(evs, speciesMap)
-            val daySessions = sessionsByDay[key].orEmpty()
-            val durSecs = daySessions.sumOf { it.durationSecs }
+            val durSecs = dayDurations[key] ?: 0L
             val hourly = evs.groupBy { hourOf(it.capturedAt) }
                 .map { (h, e) -> HourBucket(h, e.sumOf(::qty)) }
                 .sortedBy { (it.hour - 6 + 24) % 24 }
@@ -325,19 +346,18 @@ class StatsRepository private constructor(context: Context) {
                     .map { (h, e) -> HourBucket(h, e.sumOf(::qty)) }
                     .sortedBy { (it.hour - 6 + 24) % 24 }
             }
-            val gold = evs.filter { it.quality == Quality.GOLD }.sumOf(::qty)
-            val purple = evs.filter { it.quality == Quality.PURPLE }.sumOf(::qty)
-            val total = evs.sumOf(::qty)
-            val radiant = evs.filter { it.isRadiant }.sumOf(::qty)
+            val gold = list.filter { it.quality == Quality.GOLD }.sumOf { it.count }
+            val purple = list.filter { it.quality == Quality.PURPLE }.sumOf { it.count }
+            val total = list.sumOf { it.count }
+            val radiant = list.sumOf { it.radiantCount }
             DayStat(
                 key, total, list, calcProfit(list, durSecs), gold, purple,
                 total - gold - purple, radiant, durSecs, hourly, hourlyByCategory,
             )
         }.sortedByDescending { it.dayKey }
 
-        val todayKey = gameDay(System.currentTimeMillis())
-        val todaySessions = sessions.filter { gameDay(it.startedAt) == todayKey }
-        val duration = todaySessions.sumOf { it.durationSecs }
+        val todayKey = gameDay(now)
+        val duration = dayDurations[todayKey] ?: 0L
         val todayCount = days.firstOrNull { it.dayKey == todayKey }?.count ?: 0
         val rate = if (duration >= 30) todayCount / (duration / 3600.0) else 0.0
         return StatsBundle(
@@ -348,13 +368,9 @@ class StatsRepository private constructor(context: Context) {
         )
     }
 
-    fun gameDay(ts: Long): String {
-        val c = Calendar.getInstance()
-        c.timeInMillis = ts - 6 * 3600 * 1000L
-        return "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-    }
+    fun gameDay(ts: Long): String = TimeUtil.gameDayKey(ts)
 
-    fun todayKey(): String = gameDay(System.currentTimeMillis())
+    fun todayKey(): String = TimeUtil.gameDayTodayKey()
 
     data class StatsBundle(
         val days: List<DayStat>,

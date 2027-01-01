@@ -71,12 +71,15 @@ import io.github.kouseki224.petitdiary.util.TimeUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val FILTER_CHIPS = listOf(null to "全部", Category.FISH to "钓鱼", Category.SHORE to "赶海", Category.INSECT to "捕虫")
 private val CN_MONTHS = listOf("一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月")
+
+private data class HistoryEntry(
+    val session: SessionEntity,
+    val dayKey: String,
+    val counts: List<SessionCategoryCount>,
+)
 
 @Composable
 fun HistoryScreen(nav: AppNav) {
@@ -85,7 +88,7 @@ fun HistoryScreen(nav: AppNav) {
     val harvest = ServiceLocator.harvest
 
     val tabVisible = LocalTabVisible.current
-    val sessions by rememberVisibleFlow(UiStateCache.recentSessions50, tabVisible, emptyList())
+    val sessions by rememberVisibleFlow(UiStateCache.historySessions, tabVisible, emptyList())
     val catCounts by rememberVisibleFlow(UiStateCache.sessionCategoryCounts, tabVisible, emptyList())
     val confirmedTotal by rememberVisibleFlow(UiStateCache.confirmedTotal, tabVisible, 0)
     var filter by remember { mutableStateOf<String?>(null) }
@@ -109,18 +112,44 @@ fun HistoryScreen(nav: AppNav) {
         }
     }
 
-    val visible = remember(sessions, filter, catCounts) {
-        sessions.filter { s ->
-            filter == null || catCounts.any { it.sessionId == s.id && it.category == filter && it.n > 0 }
+    val entries = remember(sessions, catCounts) {
+        val sessionIds = sessions.map { it.id }.toSet()
+        val countsBySession = catCounts
+            .filter { it.sessionId != null && it.sessionId in sessionIds }
+            .groupBy { it.sessionId!! }
+        sessions.flatMap { session ->
+            val byDay = countsBySession[session.id].orEmpty().groupBy {
+                it.dayKey.ifBlank { TimeUtil.gameDayKey(session.startedAt) }
+            }
+            if (byDay.isEmpty()) {
+                listOf(HistoryEntry(session, TimeUtil.gameDayKey(session.startedAt), emptyList()))
+            } else {
+                byDay.map { (day, counts) -> HistoryEntry(session, day, counts) }
+            }
+        }.sortedWith(
+            compareByDescending<HistoryEntry> { it.dayKey }
+                .thenByDescending { it.session.startedAt }
+                .thenByDescending { it.session.id }
+        )
+    }
+    val filterCounts = remember(entries) {
+        entries.flatMap { it.counts }.groupBy { it.category }.mapValues { (_, list) -> list.sumOf { it.n } }
+    }
+    val allFilterCount = remember(filterCounts) { filterCounts.values.sum() }
+    val activeSessionIds = remember(sessions) {
+        sessions.filter { it.status == "active" }.map { it.id }.toSet()
+    }
+    val visible = remember(entries, filter) {
+        entries.filter { e ->
+            filter == null || e.counts.any { it.category == filter && it.n > 0 }
         }
     }
     // 月份分组标题在列表外预计算，避免 LazyColumn 复用/乱序组合时重复或丢失
     val visibleWithHeader = remember(visible) {
-        val fmt = SimpleDateFormat("yyyy-M", Locale.CHINA)
         var prev = ""
-        visible.map { s ->
-            val key = fmt.format(Date(s.startedAt))
-            s to (key != prev).also { if (key != prev) prev = key }
+        visible.map { e ->
+            val key = e.dayKey.take(7)
+            e to (key != prev).also { if (key != prev) prev = key }
         }
     }
 
@@ -191,7 +220,7 @@ fun HistoryScreen(nav: AppNav) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FILTER_CHIPS.forEach { (key, label) ->
-                        val n = if (key == null) catCounts.sumOf { it.n } else catCounts.filter { it.category == key }.sumOf { it.n }
+                        val n = if (key == null) allFilterCount else filterCounts[key] ?: 0
                         FilterPill(label = if (key == null) label else "$label $n", selected = filter == key) { filter = key }
                     }
                 }
@@ -210,7 +239,7 @@ fun HistoryScreen(nav: AppNav) {
                         Spacer(Modifier.weight(1f))
                         Text("全选", fontSize = 11.5.sp, fontWeight = FontWeight.W700, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable {
-                                selectedIds = visible.filter { it.status != "active" }.map { it.id }.toSet()
+                                selectedIds = visible.map { it.session.id }.distinct().filterNot { it in activeSessionIds }.toSet()
                             }.padding(4.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("取消", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -233,11 +262,18 @@ fun HistoryScreen(nav: AppNav) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(visibleWithHeader.size, key = { visibleWithHeader[it].first.id }) { index ->
-                        val (session, showMonth) = visibleWithHeader[index]
+                    items(
+                        visibleWithHeader.size,
+                        key = { index ->
+                            val entry = visibleWithHeader[index].first
+                            "${entry.session.id}:${entry.dayKey}"
+                        },
+                    ) { index ->
+                        val (entry, showMonth) = visibleWithHeader[index]
+                        val session = entry.session
                         if (showMonth) {
                             Text(
-                                monthLabel(session.startedAt),
+                                monthLabel(entry.dayKey),
                                 fontSize = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.W800,
@@ -247,7 +283,8 @@ fun HistoryScreen(nav: AppNav) {
                         }
                         SessionCard(
                             session = session,
-                            allCounts = catCounts.filter { it.sessionId == session.id },
+                            dayKey = entry.dayKey,
+                            allCounts = entry.counts,
                             filter = filter,
                             selected = session.id in selectedIds,
                             onClick = {
@@ -305,10 +342,9 @@ private fun DeleteSessionsDialog(
     )
 }
 
-private fun monthLabel(ts: Long): String {
-    val cal = java.util.Calendar.getInstance().apply { timeInMillis = ts }
-    val month = cal.get(java.util.Calendar.MONTH)
-    return CN_MONTHS.getOrElse(month) { "${month + 1}月" }
+private fun monthLabel(dayKey: String): String {
+    val month = dayKey.substringAfter('-').substringBefore('-').toIntOrNull() ?: return dayKey
+    return CN_MONTHS.getOrElse(month - 1) { "${month}月" }
 }
 
 @Composable
@@ -337,6 +373,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SessionCard(
     session: SessionEntity,
+    dayKey: String,
     allCounts: List<SessionCategoryCount>,
     filter: String?,
     selected: Boolean,
@@ -357,14 +394,14 @@ private fun SessionCard(
     DiaryCard(cardMod, contentPadding = 15.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                SimpleDateFormat("M月d日", Locale.CHINA).format(Date(session.startedAt)),
+                TimeUtil.gameDayDateLabel(dayKey),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.W800,
                 fontFamily = tokens.titleFont,
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                SimpleDateFormat("E", Locale.CHINA).format(Date(session.startedAt)),
+                TimeUtil.gameDayWeekdayLabel(dayKey),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.W600,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

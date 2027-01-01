@@ -75,9 +75,6 @@ import io.github.kouseki224.petitdiary.ui.theme.heroShape
 import io.github.kouseki224.petitdiary.ui.theme.tileShape
 import io.github.kouseki224.petitdiary.util.TimeUtil
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
@@ -91,6 +88,7 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
         kotlinx.coroutines.flow.flow { emit(harvest.sessionById(sessionId)) }
     }.collectAsStateWithLifecycle(null)
     val events by harvest.sessionEvents(sessionId).collectAsStateWithLifecycle(emptyList())
+    val sessionDayKey = session?.let { TimeUtil.gameDayKey(it.startedAt) }
 
     var filter by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<HarvestEventEntity?>(null) }
@@ -211,7 +209,7 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                 Spacer(Modifier.height(8.dp))
                 val s = session
                 SubHeader(
-                    title = s?.let { SimpleDateFormat("M月d日", Locale.CHINA).format(Date(it.startedAt)) + " · 游玩记录" } ?: "游玩记录",
+                    title = s?.let { TimeUtil.gameDayDateLabel(TimeUtil.gameDayKey(it.startedAt)) + " · 游玩记录" } ?: "游玩记录",
                     subtitle = s?.let {
                         val end = it.endedAt
                         "${TimeUtil.time(it.startedAt)}" + (end?.let { e -> " – ${TimeUtil.time(e)}" } ?: " · 进行中")
@@ -337,6 +335,7 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                                     quality = event.quality.takeIf { it != Quality.UNKNOWN }
                                         ?: species?.quality
                                         ?: Quality.UNKNOWN,
+                                    showDate = sessionDayKey != null && TimeUtil.gameDayKey(event.capturedAt) != sessionDayKey,
                                     selected = event.id in selectedIds,
                                     onToggleSelect = {
                                         selectedIds = if (event.id in selectedIds) selectedIds - event.id else selectedIds + event.id
@@ -432,6 +431,7 @@ private fun EventRow(
     event: HarvestEventEntity,
     iconPath: String?,
     quality: String,
+    showDate: Boolean,
     selected: Boolean,
     onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
@@ -450,10 +450,14 @@ private fun EventRow(
             Spacer(Modifier.size(6.dp))
         }
         Text(
-            TimeUtil.time(event.capturedAt),
+            if (showDate) {
+                "${TimeUtil.gameDayDateLabel(TimeUtil.gameDayKey(event.capturedAt))} ${TimeUtil.time(event.capturedAt)}"
+            } else {
+                TimeUtil.time(event.capturedAt)
+            },
             fontSize = 10.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(38.dp),
+            modifier = Modifier.width(if (showDate) 66.dp else 38.dp),
         )
         QualityCatalogIcon(iconPath, quality, 34.dp)
         Spacer(Modifier.size(9.dp))

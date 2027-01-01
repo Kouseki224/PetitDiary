@@ -69,6 +69,7 @@ import io.github.kouseki224.petitdiary.data.StatsRepository
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.CatalogIcon
+import io.github.kouseki224.petitdiary.ui.components.rememberGameDayKey
 import io.github.kouseki224.petitdiary.ui.theme.LocalDarkTheme
 import io.github.kouseki224.petitdiary.ui.theme.LocalDiaryTokens
 import io.github.kouseki224.petitdiary.ui.theme.cardShape
@@ -376,13 +377,21 @@ internal fun DetailedStatsF2(
     range: StatsRange,
     scopedDay: DayStat,
     periodLabel: String,
+    todayKey: String,
     onPickDay: (String) -> Unit = {},
     scopeBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val todayKey = stats.todayKey()
     var selectedDay by remember { mutableStateOf(todayKey) }
     var month by remember { mutableStateOf(todayKey.take(7)) }
+    var lastTodayKey by remember { mutableStateOf(todayKey) }
+    LaunchedEffect(todayKey) {
+        if (selectedDay == lastTodayKey) {
+            selectedDay = todayKey
+            month = todayKey.take(7)
+        }
+        lastTodayKey = todayKey
+    }
     var calOpen by remember { mutableStateOf(false) }
     var calSpecies by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf(0) }
@@ -1668,7 +1677,7 @@ private fun F2TrendTab(
     onMetric: (Int) -> Unit,
 ) {
     val daysMap = remember(bundle.days) { bundle.days.associateBy { it.dayKey } }
-    val todayKey = stats.todayKey()
+    val todayKey = rememberGameDayKey()
     val today = remember(todayKey) { LocalDate.parse(todayKey) }
     val keys = remember(range, todayKey, selectedDay) {
         when (range) {
@@ -2324,7 +2333,7 @@ private fun F2CumulativeTab(
     val profit = stats.calcProfit(allSpecies, totalDuration)
     val activeDays = if (category == null) bundle.days.size else bundle.days.count { d -> d.species.any { it.category == category } }
     val firstDay = if (category == null) bundle.firstDayKey else bundle.days.filter { d -> d.species.any { it.category == category } }.minOfOrNull { it.dayKey }
-    val todayKey = stats.todayKey()
+    val todayKey = rememberGameDayKey()
     val endDayKey = if (range == StatsRange.ALL) todayKey else (bundle.days.maxOfOrNull { it.dayKey } ?: todayKey)
     val scopeWord = if (range == StatsRange.ALL) "累计" else periodLabelText(range)
     val companionDays = if (firstDay != null) {

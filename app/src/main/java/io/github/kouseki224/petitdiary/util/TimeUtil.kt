@@ -8,16 +8,73 @@ import java.util.Locale
 object TimeUtil {
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.CHINA)
     private val dateTimeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
+    const val GAME_DAY_START_HOUR = 6
+    private const val GAME_DAY_OFFSET_MS = GAME_DAY_START_HOUR * 60 * 60 * 1000L
+    private val WEEKDAY_LABELS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
     // 游戏日 06:00 切分（0:00–5:59 仍归入前一日）
-    fun todayStartTs(): Long {
+    fun gameDayStartTs(now: Long = System.currentTimeMillis()): Long {
         val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 6)
+        cal.timeInMillis = now
+        cal.set(Calendar.HOUR_OF_DAY, GAME_DAY_START_HOUR)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
-        if (cal.timeInMillis > System.currentTimeMillis()) cal.add(Calendar.DAY_OF_YEAR, -1)
+        if (cal.timeInMillis > now) cal.add(Calendar.DAY_OF_YEAR, -1)
         return cal.timeInMillis
+    }
+
+    fun nextGameDayStartTs(now: Long = System.currentTimeMillis()): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = gameDayStartTs(now)
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        return cal.timeInMillis
+    }
+
+    fun todayStartTs(): Long = gameDayStartTs()
+
+    fun gameDayKey(ts: Long): String {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = ts - GAME_DAY_OFFSET_MS
+        return "%04d-%02d-%02d".format(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    fun gameDayTodayKey(now: Long = System.currentTimeMillis()): String = gameDayKey(now)
+
+    fun gameDayStartTsForKey(key: String): Long {
+        val parts = key.split("-")
+        if (parts.size < 3) return 0L
+        val year = parts[0].toIntOrNull() ?: return 0L
+        val month = parts[1].toIntOrNull() ?: return 0L
+        val day = parts[2].toIntOrNull() ?: return 0L
+        val cal = Calendar.getInstance()
+        cal.clear()
+        cal.set(year, month - 1, day, GAME_DAY_START_HOUR, 0, 0)
+        return cal.timeInMillis
+    }
+
+    fun nextGameDayStartTsForKey(key: String): Long {
+        val base = gameDayStartTsForKey(key)
+        if (base == 0L) return 0L
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = base
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        return cal.timeInMillis
+    }
+
+    fun gameDayDateLabel(key: String): String {
+        val month = key.substringAfter('-', "").substringBefore('-').toIntOrNull() ?: return key
+        val day = key.substringAfterLast('-').toIntOrNull() ?: return key
+        return "${month}月${day}日"
+    }
+
+    fun gameDayWeekdayLabel(key: String): String {
+        val date = runCatching { java.time.LocalDate.parse(key) }.getOrNull() ?: return ""
+        return WEEKDAY_LABELS.getOrElse(date.dayOfWeek.value - 1) { "" }
     }
 
     fun time(ts: Long): String = timeFormat.format(Date(ts))

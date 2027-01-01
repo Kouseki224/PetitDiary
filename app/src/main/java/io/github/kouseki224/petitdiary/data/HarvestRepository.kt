@@ -123,6 +123,64 @@ class HarvestRepository private constructor(context: Context) {
         }
     }
 
+    suspend fun repairEventDataIfNeeded() {
+        val catalog = ServiceLocator.catalog
+        val species = catalog.all()
+        if (species.isEmpty()) return
+        val prefs = appContext.getSharedPreferences("petitdiary-data-repair", Context.MODE_PRIVATE)
+        val marker = "event_consistency_${catalog.catalogVersion}_${species.size}"
+        if (prefs.getBoolean(marker, false)) return
+        var changed = 0
+        db.withTransaction {
+            val sessionAccounts = sessionDao.allSessionsAnyAccount()
+                .associate { it.id to it.accountHash }
+                .toMutableMap()
+            val events = eventDao.allEvents()
+            for (e in events) {
+                val byId = e.speciesId?.let { catalog.byId(it) }
+                val rawName = e.nameSnapshot.trim()
+                val byName = rawName.takeIf { it.isNotEmpty() }?.let { catalog.exactMatch(it) }
+                val canonical = when {
+                    byName != null && (byId == null || byName.id != byId.id) -> byName
+                    byId != null -> byId
+                    else -> byName
+                }
+                var updated = e
+                if (canonical != null) {
+                    val catalogQuality = canonical.quality?.takeIf { it in Quality.ALL && it != Quality.UNKNOWN }
+                    updated = e.copy(
+                        speciesId = canonical.id,
+                        nameSnapshot = canonical.name,
+                        category = canonical.category,
+                        quality = catalogQuality ?: e.quality,
+                    )
+                }
+                // 确认记录必须挂在同账号的场次下，否则历史页会漏记而统计页仍计入
+                if (updated.status == EventStatus.CONFIRMED &&
+                    updated.sessionId?.let { sessionAccounts[it] == updated.accountHash } != true
+                ) {
+                    val sid = sessionDao.insert(
+                        SessionEntity(
+                            accountHash = updated.accountHash,
+                            startedAt = updated.capturedAt,
+                            endedAt = updated.capturedAt,
+                            status = "finished",
+                            interruptionRanges = "[]",
+                        )
+                    )
+                    sessionAccounts[sid] = updated.accountHash
+                    updated = updated.copy(sessionId = sid)
+                }
+                if (updated != e) {
+                    eventDao.update(updated)
+                    changed++
+                }
+            }
+        }
+        prefs.edit().putBoolean(marker, true).apply()
+        if (changed > 0) bumpEventsVersion()
+    }
+
     private fun mergeInterruptions(existing: String, extra: List<Pair<Long, Long>>): String {
         return try {
             val arr = JSONArray(existing)
@@ -217,11 +275,20 @@ class HarvestRepository private constructor(context: Context) {
     ): String {
         val targetHash = AccountUidReader.sanitizeAccountHash(accountHashOverride ?: accountHash)
         val eventId = UUID.randomUUID().toString()
+        val targetSessionId = sessionDao.activeSession(targetHash)?.id ?: sessionDao.insert(
+            SessionEntity(
+                accountHash = targetHash,
+                startedAt = capturedAt,
+                endedAt = capturedAt,
+                status = "finished",
+                interruptionRanges = "[]",
+            )
+        )
         eventDao.insert(
             HarvestEventEntity(
                 id = eventId,
                 accountHash = targetHash,
-                sessionId = sessionDao.activeSession(targetHash)?.id,
+                sessionId = targetSessionId,
                 speciesId = species?.id,
                 nameSnapshot = nameSnapshot,
                 category = category,
@@ -247,16 +314,30 @@ class HarvestRepository private constructor(context: Context) {
 
     suspend fun updateEvent(event: HarvestEventEntity, origin: String) {
         val before = eventDao.byId(event.id) ?: return
+        val updated = if (event.status == EventStatus.CONFIRMED && event.sessionId == null) {
+            val sid = sessionDao.insert(
+                SessionEntity(
+                    accountHash = event.accountHash,
+                    startedAt = event.capturedAt,
+                    endedAt = event.capturedAt,
+                    status = "finished",
+                    interruptionRanges = "[]",
+                )
+            )
+            event.copy(sessionId = sid)
+        } else {
+            event
+        }
         revisionDao.insert(
             RevisionEntity(
-                eventId = event.id,
+                eventId = updated.id,
                 changedAt = System.currentTimeMillis(),
                 beforeJson = toJson(before).toString(),
-                afterJson = toJson(event).toString(),
+                afterJson = toJson(updated).toString(),
                 origin = origin,
             )
         )
-        eventDao.update(event)
+        eventDao.update(updated)
         bumpEventsVersion()
     }
 
@@ -354,7 +435,7 @@ class HarvestRepository private constructor(context: Context) {
     fun todayByCategory(fromTs: Long): Flow<List<CategoryCount>> = scoped { eventDao.todayByCategory(it, fromTs) }
     fun recentConfirmed(fromTs: Long, limit: Int): Flow<List<HarvestEventEntity>> = scoped { eventDao.recentConfirmed(it, fromTs, limit) }
     fun recentSessions(limit: Int): Flow<List<SessionEntity>> = scoped { sessionDao.recentSessions(it, limit) }
-    fun sessionsWithConfirmed(limit: Int): Flow<List<SessionEntity>> = scoped { sessionDao.sessionsWithConfirmed(it, limit) }
+    fun allSessionsWithConfirmed(): Flow<List<SessionEntity>> = scoped { sessionDao.allSessionsWithConfirmed(it) }
     suspend fun sessionById(id: Long): SessionEntity? = sessionDao.byId(id)
     suspend fun allSessions(): List<SessionEntity> = sessionDao.allSessions(accountHash)
     suspend fun sessionsSince(fromTs: Long): List<SessionEntity> = sessionDao.sessionsSince(accountHash, fromTs)
@@ -538,9 +619,14 @@ class HarvestRepository private constructor(context: Context) {
                 }
                 val rawCategory = o.cleanString("category")
                 val rawSpeciesId = o.cleanString("speciesId").takeIf { it.isNotBlank() }
-                val catalogSpecies = rawSpeciesId?.let { catalog.byId(it) } ?: catalog.exactMatch(name)
-                val category = rawCategory.takeIf { it in Category.ALL }
-                    ?: catalogSpecies?.category
+                val byId = rawSpeciesId?.let { catalog.byId(it) }
+                val byName = catalog.exactMatch(name)
+                val catalogSpecies = when {
+                    byName != null && (byId == null || byName.id != byId.id) -> byName
+                    byId != null -> byId
+                    else -> null
+                }
+                val category = catalogSpecies?.category ?: rawCategory.takeIf { it in Category.ALL }
                     ?: run { eventsSkipped++; continue }
                 val capturedAt = o.optLong("capturedAt", 0L)
                 if (capturedAt <= 0L) {
@@ -549,7 +635,9 @@ class HarvestRepository private constructor(context: Context) {
                 }
                 val oldSession = if (o.has("sessionId") && !o.isNull("sessionId")) o.optLong("sessionId", -1L) else null
                 val quantity = o.optInt("quantity", 1).coerceAtLeast(1)
-                val quality = o.cleanString("quality", Quality.UNKNOWN).takeIf { it in Quality.ALL } ?: Quality.UNKNOWN
+                val importedQuality = o.cleanString("quality", Quality.UNKNOWN).takeIf { it in Quality.ALL } ?: Quality.UNKNOWN
+                val quality = catalogSpecies?.quality?.takeIf { it in Quality.ALL && it != Quality.UNKNOWN }
+                    ?: importedQuality
                 val source = o.cleanString("source", EventSource.MANUAL)
                     .takeIf { it == EventSource.AUTO || it == EventSource.MANUAL } ?: EventSource.MANUAL
                 val status = o.cleanString("status", EventStatus.CONFIRMED).let {
@@ -564,12 +652,25 @@ class HarvestRepository private constructor(context: Context) {
                 val evidence = o.optJSONObject("evidence")?.toString()
                     ?: o.cleanString("evidence").takeIf { it.isNotBlank() }
                 val note = o.cleanString("note").takeIf { it.isNotBlank() }
+                var linkedSessionId = oldSession?.let { sessionMap[it] }
+                if (linkedSessionId == null) {
+                    linkedSessionId = sessionDao.insert(
+                        SessionEntity(
+                            accountHash = targetAccount,
+                            startedAt = capturedAt,
+                            endedAt = capturedAt,
+                            status = "finished",
+                            interruptionRanges = "[]",
+                        )
+                    )
+                    sessionsAdded++
+                }
                 val event = HarvestEventEntity(
                     id = id,
                     accountHash = targetAccount,
-                    sessionId = oldSession?.let { sessionMap[it] },
+                    sessionId = linkedSessionId,
                     speciesId = catalogSpecies?.id ?: rawSpeciesId,
-                    nameSnapshot = name,
+                    nameSnapshot = catalogSpecies?.name ?: name,
                     category = category,
                     quantity = quantity,
                     quality = quality,

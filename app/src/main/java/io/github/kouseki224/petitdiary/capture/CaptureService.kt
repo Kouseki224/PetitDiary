@@ -38,6 +38,7 @@ import io.github.kouseki224.petitdiary.MainActivity
 import io.github.kouseki224.petitdiary.R
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.util.AppNotificationIcons
+import io.github.kouseki224.petitdiary.util.TimeUtil
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -89,6 +90,7 @@ class CaptureService : Service() {
     @Volatile private var audioRunning = false
     private var sessionId = 0L
     private var sessionAccount = ""
+    private var sessionDayKey = ""
     private var cropBuffer: ByteBuffer? = null
     private var rowScratch: ByteArray? = null
     private var surfaceDetached = false
@@ -249,6 +251,7 @@ class CaptureService : Service() {
                 }
                 sessionId = sid
                 sessionAccount = ServiceLocator.accounts.activeAccount
+                sessionDayKey = TimeUtil.gameDayKey(System.currentTimeMillis())
                 ServiceLocator.controller.start(sid)
                 resetUidProbeState()
                 ServiceLocator.controller.requestUidProbe()
@@ -401,7 +404,36 @@ class CaptureService : Service() {
             ServiceLocator.controller.setAutoPaused(!inGame)
             trackPauseState(System.currentTimeMillis())
             syncVirtualDisplaySurface()
+            if (inGame) maybeRolloverGameDaySession()
             handler?.postDelayed(this, 2000L)
+        }
+    }
+
+    // 与历史/统计的 06:00 游戏日保持一致：跨日后结束旧场次并开启新场次
+    private fun maybeRolloverGameDaySession() {
+        val sid = sessionId
+        if (sid == 0L) return
+        val currentDay = TimeUtil.gameDayKey(System.currentTimeMillis())
+        if (sessionDayKey.isBlank()) {
+            sessionDayKey = currentDay
+            return
+        }
+        if (currentDay == sessionDayKey) return
+        val oldAccount = sessionAccount
+        val ranges = snapshotInterruptions(System.currentTimeMillis())
+        sessionId = 0L
+        sessionDayKey = ""
+        interruptions.clear()
+        pausedSince = null
+        ServiceLocator.appScope.launch {
+            runCatching { ServiceLocator.harvest.closeSession(sid, ranges) }
+            val next = runCatching { ServiceLocator.harvest.startSession() }.getOrNull()
+            if (next != null && !destroyed && ServiceLocator.accounts.activeAccount == oldAccount) {
+                sessionId = next
+                sessionAccount = oldAccount
+                sessionDayKey = TimeUtil.gameDayKey(System.currentTimeMillis())
+                ServiceLocator.controller.start(next)
+            }
         }
     }
 
@@ -583,12 +615,14 @@ class CaptureService : Service() {
             val oldSession = sessionId
             sessionId = 0L
             sessionAccount = activeAccount
+            sessionDayKey = ""
             ServiceLocator.controller.setAutoPaused(true)
             ServiceLocator.appScope.launch {
                 runCatching { ServiceLocator.harvest.closeSession(oldSession, ranges) }
                 val next = runCatching { ServiceLocator.harvest.startSession() }.getOrNull()
                 if (next != null && !destroyed && ServiceLocator.accounts.activeAccount == activeAccount) {
                     sessionId = next
+                    sessionDayKey = TimeUtil.gameDayKey(System.currentTimeMillis())
                     ServiceLocator.controller.start(next)
                     ServiceLocator.controller.setAutoPaused(false)
                 }
@@ -1050,6 +1084,7 @@ class CaptureService : Service() {
         }
         sessionId = 0L
         sessionAccount = ""
+        sessionDayKey = ""
         super.onDestroy()
     }
 

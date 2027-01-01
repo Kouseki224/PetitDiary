@@ -189,6 +189,7 @@ fun HomeScreen(
     val isPaused by rememberVisibleFlow(controller.isPausedFlow, tabVisible, false)
     val pendingCount by rememberVisibleFlow(UiStateCache.pendingCount, tabVisible, 0)
     val todayCount by rememberVisibleFlow(UiStateCache.todayCount, tabVisible, 0)
+    val todayKey by rememberVisibleFlow(UiStateCache.todayKey, tabVisible, TimeUtil.gameDayTodayKey())
     val byCategory by rememberVisibleFlow(UiStateCache.todayByCategory, tabVisible, emptyList())
     val recent by rememberVisibleFlow(UiStateCache.recentToday, tabVisible, emptyList())
     val lastSession by rememberVisibleFlow(UiStateCache.lastSession, tabVisible, emptyList())
@@ -453,7 +454,9 @@ fun HomeScreen(
         }
         "$lead，${activeAlias.ifBlank { "种星人" }}"
     }
-    val dateLine = remember { SimpleDateFormat("M月d日 E", Locale.CHINA).format(Date()) }
+    val dateLine = remember(todayKey) {
+        "${TimeUtil.gameDayDateLabel(todayKey)} ${TimeUtil.gameDayWeekdayLabel(todayKey)}".trim()
+    }
     val unit = when {
         (byCategory.firstOrNull { it.k == Category.INSECT }?.n ?: 0) > 0 && byCategory.firstOrNull { it.k == Category.FISH }?.n == 0 -> "只"
         (byCategory.firstOrNull { it.k == Category.FISH }?.n ?: 0) > 0 && byCategory.firstOrNull { it.k == Category.INSECT }?.n == 0 -> "条"

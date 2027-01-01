@@ -115,7 +115,7 @@ internal fun scopeStatsBundle(
             val days = bundle.days.filter { it.dayKey.startsWith(monthKey) }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt).startsWith(monthKey) }
             val species = mergeSpecies(days.flatMap { it.species })
-            val duration = sessions.sumOf { it.durationSecs }
+            val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
                 days = days,
@@ -139,7 +139,7 @@ internal fun scopeStatsBundle(
                 key in fromKey..todayKey
             }
             val species = mergeSpecies(days.flatMap { it.species })
-            val duration = sessions.sumOf { it.durationSecs }
+            val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
                 days = days,
@@ -158,7 +158,7 @@ internal fun scopeStatsBundle(
             val days = bundle.days.filter { it.dayKey == todayKey }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt) == todayKey }
             val species = mergeSpecies(days.flatMap { it.species })
-            val duration = sessions.sumOf { it.durationSecs }
+            val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
                 days = days,
@@ -178,7 +178,7 @@ internal fun scopeStatsBundle(
             val days = bundle.days.filter { it.dayKey == selectedKey }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt) == selectedKey }
             val species = mergeSpecies(days.flatMap { it.species })
-            val duration = sessions.sumOf { it.durationSecs }
+            val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
                 days = days,
