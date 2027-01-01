@@ -38,6 +38,8 @@ class CatalogRepository private constructor(context: Context) {
     @Volatile private var fuzzyEntries: List<NameFuzzy.Entry> = emptyList()
     @Volatile private var lexiconNamesCache: List<String> = emptyList()
     @Volatile private var lexiconByCategory: Map<String, List<String>> = emptyMap()
+    @Volatile private var containedKeys: List<Pair<String, Species>> = emptyList()
+    @Volatile private var ambiguousVariantsById: Map<String, List<Species>> = emptyMap()
 
     val catalogVersion: String get() = version
     val lexiconNames: List<String> get() = lexiconNamesCache
@@ -110,6 +112,21 @@ class CatalogRepository private constructor(context: Context) {
         return normIndex.firstOrNull { it.first == text }?.second
     }
 
+    // 整行含前缀/杂字时按最长包含匹配，优先完整长名（如「清白招潮蟹」不会被截成「招潮蟹」）
+    fun longestContainedSpecies(raw: String): Species? {
+        val norm = TextNormalizer.normalize(raw)
+        if (norm.isEmpty()) return null
+        return CatalogNameResolver.longestContained(norm, containedKeys)
+    }
+
+    // 某些短名本身也是图鉴条目，但同时也是更长物种名的子串（如 招潮蟹 ⊂ 清白招潮蟹/丑招潮蟹）
+    fun ambiguousVariants(species: Species): List<Species> = ambiguousVariantsById[species.id].orEmpty()
+
+    fun isAmbiguousShortName(species: Species): Boolean = ambiguousVariants(species).isNotEmpty()
+
+    fun ambiguityFamily(species: Species): List<Species> =
+        if (isAmbiguousShortName(species)) listOf(species) + ambiguousVariants(species) else listOf(species)
+
     fun matchName(raw: String, allowShortNear: Boolean = false): MatchResult {
         val text = TextNormalizer.normalize(raw)
         if (text.length < 2) return MatchResult.NotFound
@@ -146,6 +163,12 @@ class CatalogRepository private constructor(context: Context) {
                 .filter { it.isNotEmpty() }
                 .distinct()
         }
+        containedKeys = normIndex
+            .distinctBy { it.first }
+            .filter { it.first.length >= 2 }
+            .sortedByDescending { it.first.length }
+        val normNames = cache.map { TextNormalizer.normalize(it.name) to it }
+        ambiguousVariantsById = CatalogNameResolver.ambiguousVariantMap(normNames, { it.id })
     }
 
     private fun parseUnified(json: String, source: String): List<Species> {

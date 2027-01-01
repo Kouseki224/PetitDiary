@@ -1,0 +1,41 @@
+package io.github.kouseki224.petitdiary.data
+
+import io.github.kouseki224.petitdiary.util.TextNormalizer
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class CatalogNameResolverTest {
+    private data class Sp(val id: String, val name: String)
+
+    private val entries = listOf(
+        Sp("43064", "招潮蟹"),
+        Sp("43095", "清白招潮蟹"),
+        Sp("43113", "丑招潮蟹"),
+        Sp("41264", "花鮨"),
+        Sp("41290", "香拟花鮨"),
+        Sp("44055", "螳螂"),
+        Sp("44056", "兰花螳螂"),
+    ).map { TextNormalizer.normalize(it.name) to it }
+
+    @Test
+    fun marksOnlyShortNamesThatAreContainedInLongerSpecies() {
+        val variants = CatalogNameResolver.ambiguousVariantMap(entries, { it.id })
+        assertEquals(listOf("清白招潮蟹", "丑招潮蟹"), variants.getValue("43064").map { it.name })
+        assertEquals(listOf("香拟花鮨"), variants.getValue("41264").map { it.name })
+        assertEquals(listOf("兰花螳螂"), variants.getValue("44055").map { it.name })
+        assertFalse(variants.containsKey("43095"))
+        assertFalse(variants.containsKey("43113"))
+        assertFalse(variants.containsKey("41290"))
+    }
+
+    @Test
+    fun longestContainedPrefersFullVariantOverShortBase() {
+        val raw = TextNormalizer.normalize("获得了清白招潮蟹×4")
+        assertEquals("43095", CatalogNameResolver.longestContained(raw, entries)?.id)
+        val baseRaw = TextNormalizer.normalize("目标招潮蟹")
+        assertEquals("43064", CatalogNameResolver.longestContained(baseRaw, entries)?.id)
+        assertTrue(entries.any { it.second.id == "43064" })
+    }
+}

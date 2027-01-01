@@ -792,8 +792,8 @@ class RecognitionController(
                 for (i in baseMatches.indices) {
                     val m = baseMatches[i]
                     if (!m.toastLike) continue
-                    // OCR 高置信且已确认物种时直接入账；仅在未命中/低置信时调用图标模型
-                    if (m.species != null && m.ocrConfident) continue
+                    // OCR 高置信且已确认物种时直接入账；短名可能被长名截断时仍交给图标模型消歧
+                    if (m.species != null && m.ocrConfident && !catalog.isAmbiguousShortName(m.species)) continue
                     val outcome = runCatching {
                         iconRecognizer.recognize(px, w, h, activeRows.getOrNull(i), categoryHint)
                     }.getOrNull() ?: IconFallbackRecognizer.Outcome(available = false, result = null)
@@ -1244,7 +1244,26 @@ class RecognitionController(
                 rawMatched = true
             }
         }
-        val autoSpecies = if (parsed.radiant && rawMatched) fuzzySpecies else (exact ?: fuzzySpecies)
+        var autoSpecies = if (parsed.radiant && rawMatched) fuzzySpecies else (exact ?: fuzzySpecies)
+        var ambiguousResolved = false
+        if (autoSpecies != null && catalog.isAmbiguousShortName(autoSpecies)) {
+            val matched = autoSpecies
+            val family = catalog.ambiguityFamily(matched)
+            val rawAll = (listOf(parsed.raw) + texts).joinToString(" ")
+            val rawNorm = TextNormalizer.normalize(rawAll)
+            val longer = family
+                .filter { it.id != matched.id }
+                .filter { rawAll.contains(it.name) || rawNorm.contains(TextNormalizer.normalize(it.name)) }
+                .maxByOrNull { it.name.length }
+            if (longer != null) {
+                autoSpecies = longer
+                ambiguousResolved = true
+            } else {
+                candidates.clear()
+                candidates.addAll(family)
+                autoSpecies = null
+            }
+        }
         val canCreateNew = parsed.hasCatchCue && parsedName != null
         val effectiveName = parsedName ?: autoSpecies?.name ?: ""
         if (autoSpecies == null) {
@@ -1299,7 +1318,7 @@ class RecognitionController(
             key = autoSpecies.id,
             displayText = autoSpecies.name,
             species = autoSpecies,
-            fuzzy = exact == null || rawMatched,
+            fuzzy = exact == null || rawMatched || ambiguousResolved,
             candidates = emptyList(),
             toastLike = true,
             ocrTexts = texts,
@@ -1468,6 +1487,10 @@ class RecognitionController(
             text.length in 2..8 && text.all { it in '\u4e00'..'\u9fff' } &&
                 !isKnownNonCreature(text) && ToastNoise.looksLikeBareName(text)
         }
+        // 短名同时是多个长名后缀/前缀（如 招潮蟹/清白招潮蟹/丑招潮蟹）时，不能按高置信 OCR 猜基础种
+        if (m.consensus == "ocr-ambiguous" && rawNameLike) {
+            return PendingDecision(true, "相似物种歧义（${m.ocrCandidate?.name ?: "?"}）", visual)
+        }
         val conflict = m.consensus == "conflict"
         if (conflict) {
             if (m.ocrScore < gate.minConflictScore) {
@@ -1628,8 +1651,17 @@ class RecognitionController(
     // OCR 闭集评分与图标复核融合：一致才自动记录，冲突或无把握进入待确认
     private fun reconcileRow(m: RowMatch, outcome: IconFallbackRecognizer.Outcome): RowMatch {
         if (!m.toastLike) return m
-        // 图标模型不可用（加载/推理异常）时退化为原 OCR 判定，避免全部无法入账
-        if (!outcome.available) return m
+        val ocrSpecies = m.species
+        val ambiguousFamily = ocrSpecies
+            ?.takeIf { catalog.isAmbiguousShortName(it) }
+            ?.let { catalog.ambiguityFamily(it) }
+            .orEmpty()
+        val hasAmbiguity = ocrSpecies != null && ambiguousFamily.size > 1
+        // 图标模型不可用（加载/推理异常）时：普通高置信 OCR 退化为原判定；
+        // 短名可能只是长名的截断（如 招潮蟹 / 清白招潮蟹），必须进入待确认而不是猜基础种
+        if (!outcome.available) {
+            return if (hasAmbiguity) ambiguousPendingRow(m, ambiguousFamily, null) else m
+        }
         val icon = outcome.result
         val iconCandidate = icon?.species?.takeIf { !icon.vetoed }
         val iconConfident = icon != null && icon.confident && iconCandidate != null
@@ -1654,6 +1686,57 @@ class RecognitionController(
         m.species?.let { merged.add(it) }
         m.ocrCandidate?.let { merged.add(it) }
         m.candidates.forEach { merged.add(it) }
+
+        // 短名可能只是长名的边缘截断：优先用图标识别与图标品质消歧，确认不了就进待确认
+        if (hasAmbiguity && ocrSpecies != null) {
+            if (icon != null && iconConfident && iconCandidate != null) {
+                if (iconCandidate.id == ocrSpecies.id &&
+                    iconAgreesWithSpeciesQuality(icon, ocrSpecies)
+                ) {
+                    return m.copy(
+                        key = iconCandidate.id,
+                        displayText = iconCandidate.name,
+                        species = iconCandidate,
+                        fuzzy = false,
+                        candidates = emptyList(),
+                        toastLike = true,
+                        ocrCandidate = iconCandidate,
+                        ocrConfident = m.ocrConfident,
+                        iconSpecies = iconCandidate,
+                        iconCosine = icon.cosine,
+                        iconMargin = icon.margin,
+                        iconQuality = qLabel,
+                        iconQualityProb = qProb,
+                        iconRadiant = qRadiant,
+                        iconState = sLabel,
+                        consensus = "ocr+icon",
+                    )
+                }
+                val sameFamily = ambiguousFamily.any { it.id == iconCandidate.id }
+                if (sameFamily && iconAgreesWithSpeciesQuality(icon, iconCandidate)) {
+                    return m.copy(
+                        key = iconCandidate.id,
+                        displayText = iconCandidate.name,
+                        species = iconCandidate,
+                        fuzzy = false,
+                        candidates = emptyList(),
+                        toastLike = true,
+                        ocrCandidate = ocrSpecies,
+                        ocrConfident = false,
+                        iconSpecies = iconCandidate,
+                        iconCosine = icon.cosine,
+                        iconMargin = icon.margin,
+                        iconQuality = qLabel,
+                        iconQualityProb = qProb,
+                        iconRadiant = qRadiant,
+                        iconState = sLabel,
+                        consensus = "ocr-ambiguous-icon",
+                    )
+                }
+                return ambiguousPendingRow(m, ambiguousFamily, icon)
+            }
+            return ambiguousPendingRow(m, ambiguousFamily, icon)
+        }
 
         if (iconConfident && icon != null && iconCandidate != null) {
             val ocrSame = ocrTop != null && ocrTop.id == iconCandidate.id
@@ -1790,6 +1873,66 @@ class RecognitionController(
         )
     }
 
+    private fun iconAgreesWithSpeciesQuality(
+        icon: IconFallbackRecognizer.IconResult,
+        species: Species,
+    ): Boolean {
+        val q = icon.quality ?: return false
+        val idx = when (species.quality) {
+            Quality.GRAY -> 0
+            Quality.PURPLE -> 2
+            Quality.GOLD -> 3
+            else -> return false
+        }
+        return q.probs.getOrNull(idx)?.let { it >= 0.55f } == true
+    }
+
+    private fun ambiguousPendingRow(
+        m: RowMatch,
+        family: List<Species>,
+        icon: IconFallbackRecognizer.IconResult?,
+    ): RowMatch {
+        val candidates = LinkedHashSet<Species>()
+        icon?.species?.takeIf { !icon.vetoed }?.let { candidates.add(it) }
+        family.forEach { candidates.add(it) }
+        val iq = icon?.quality
+        val qLabel = iq?.quality?.label.orEmpty()
+        val qProb = iq?.confidence ?: 0f
+        val qRadiant = iq != null &&
+            iq.quality == IconFallbackRecognizer.IconQuality.Radiant &&
+            iq.probs.getOrNull(4)?.let { it >= 0.55f } == true
+        val sLabel = iq?.let { q ->
+            val labels = ArrayList<String>(4)
+            if (q.selectedProb >= 0.5f) labels.add("选中")
+            if (q.cooldownProb >= 0.5f) labels.add("冷却")
+            if (q.newBadgeProb >= 0.5f) labels.add("新")
+            if (q.specialBadgeProb >= 0.5f) labels.add("特殊")
+            labels.joinToString("/")
+        }.orEmpty()
+        return RowMatch(
+            key = "pending:ambiguous:${m.species?.id ?: m.key}",
+            displayText = m.species?.name ?: m.displayText,
+            species = null,
+            fuzzy = true,
+            candidates = candidates.toList().take(4),
+            toastLike = true,
+            ocrTexts = m.ocrTexts,
+            radiant = m.radiant,
+            ocrCandidate = m.species ?: m.ocrCandidate,
+            ocrConfident = false,
+            ocrScore = m.ocrScore,
+            ocrMargin = m.ocrMargin,
+            iconSpecies = icon?.species?.takeIf { !icon.vetoed },
+            iconCosine = icon?.cosine ?: 0f,
+            iconMargin = icon?.margin ?: 0f,
+            iconQuality = qLabel,
+            iconQualityProb = qProb,
+            iconRadiant = qRadiant,
+            iconState = sLabel,
+            consensus = "ocr-ambiguous",
+        )
+    }
+
     private data class LexiconOutcome(val ranked: List<Pair<Species, Float>>, val margin: Float)
 
     private fun lexiconOutcome(row: List<LineBox>): LexiconOutcome? {
@@ -1896,26 +2039,9 @@ class RecognitionController(
         val ocrTexts = parts
         var fuzzy: CatalogRepository.MatchResult? = null
         var ambiguous: CatalogRepository.MatchResult? = null
-        // 生僻字形近词修正：如「彩石螃鲏」→「彩石鳑鲏」，修正后按精确图鉴命中自动记录
-        val typoFixed = linkedSetOf<String>()
-        for (p in parts) {
-            val cleaned = ToastText.clean(p)
-            if (cleaned.isNotEmpty()) {
-                val fixed = ToastText.fixOcrTypos(cleaned)
-                if (fixed != cleaned && catalog.exactMatch(fixed) != null) typoFixed.add(fixed)
-            }
-        }
-        if (typoFixed.isNotEmpty()) {
-            val sp = catalog.exactMatch(typoFixed.first())
-            if (sp != null) {
-                return RowMatch(
-                    key = sp.id, displayText = sp.name, species = sp,
-                    fuzzy = false, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
-                    ocrCandidate = sp, ocrConfident = true, consensus = "ocr-typo-fixed",
-                )
-            }
-        }
-        val queries = linkedSetOf(parts.joinToString("")) + parts
+        val rawJoined = parts.joinToString("")
+        val spacedJoined = parts.joinToString(" ")
+        val queries = linkedSetOf(rawJoined, spacedJoined).apply { addAll(parts) }
         // 本机昵称（自动读取/手动）+ 用户跳过名单：命中整行直接跳过，不进匹配/待确认
         if (isSkippedNicknameRow(queries)) {
             return RowMatch(
@@ -1924,24 +2050,63 @@ class RecognitionController(
             )
         }
         val blacklist = ServiceLocator.settings.nicknameBlacklist
-        // OCR 原文精确命中图鉴时优先于闭集评分，避免生僻字闭集 top 偏移吞掉已读出的正确名字
-        val rawExact = ocrTexts.asSequence()
-            .map { ToastText.clean(it) }
+        val textCandidates = LinkedHashSet<String>()
+        fun addCandidate(raw: String) {
+            val cleaned = ToastText.clean(raw)
+            if (cleaned.length >= 2) textCandidates.add(cleaned)
+        }
+        addCandidate(rawJoined)
+        addCandidate(spacedJoined)
+        parts.map { ToastText.clean(it) }
             .filter { it.length >= 2 }
-            .mapNotNull { catalog.exactMatch(it) }
-            .firstOrNull()
-        if (rawExact != null) {
+            .sortedByDescending { it.length }
+            .forEach { textCandidates.add(it) }
+        val fullCleaned = ToastText.clean(rawJoined)
+        val spacedCleaned = ToastText.clean(spacedJoined)
+        if ((fullCleaned.length >= 2 && isKnownNonCreature(fullCleaned)) ||
+            (spacedCleaned.length >= 2 && spacedCleaned != fullCleaned && isKnownNonCreature(spacedCleaned))
+        ) {
             return RowMatch(
-                key = rawExact.id,
-                displayText = rawExact.name,
-                species = rawExact,
+                key = "non-creature:${fullCleaned.ifEmpty { spacedCleaned }}",
+                displayText = fullCleaned.ifEmpty { spacedCleaned },
+                species = null,
                 fuzzy = false,
                 candidates = emptyList(),
-                toastLike = true,
+                toastLike = false,
                 ocrTexts = ocrTexts,
-                ocrCandidate = rawExact,
-                ocrConfident = true,
-                consensus = "ocr",
+            )
+        }
+        // 生僻字形近词修正：如「彩石螃鲏」→「彩石鳑鲏」，整行优先于分段
+        for (cleaned in textCandidates.toList()) {
+            val fixed = ToastText.fixOcrTypos(cleaned)
+            if (fixed != cleaned) {
+                catalog.exactMatch(fixed)?.let { sp ->
+                    return RowMatch(
+                        key = sp.id, displayText = sp.name, species = sp,
+                        fuzzy = false, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
+                        ocrCandidate = sp, ocrConfident = true, consensus = "ocr-typo-fixed",
+                    )
+                }
+            }
+        }
+        // 整行拼接优先于分段命中，避免「清白」+「招潮蟹」拆行时先命中基础种「招潮蟹」
+        for (cleaned in textCandidates) {
+            if (isKnownNonCreature(cleaned)) continue
+            catalog.exactMatch(cleaned)?.let { sp ->
+                return RowMatch(
+                    key = sp.id, displayText = sp.name, species = sp,
+                    fuzzy = false, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
+                    ocrCandidate = sp, ocrConfident = true, consensus = "ocr",
+                )
+            }
+        }
+        // 整行带额外前后缀时按最长包含匹配，仍优先完整长名
+        val contained = catalog.longestContainedSpecies(fullCleaned)
+        if (contained != null) {
+            return RowMatch(
+                key = contained.id, displayText = contained.name, species = contained,
+                fuzzy = false, candidates = emptyList(), toastLike = true, ocrTexts = ocrTexts,
+                ocrCandidate = contained, ocrConfident = true, consensus = "ocr-contained",
             )
         }
         // PP-OCRv6 图鉴闭集 CTC 评分优先；低置信时不直接返回，继续用原文精确/模糊与图标证据兜底
@@ -1983,24 +2148,8 @@ class RecognitionController(
                 consensus = "ocr-low",
             )
         }
-        for (raw in queries) {
-            val cleaned = ToastText.clean(raw)
-            if (cleaned.length < 2) continue
-            catalog.exactMatch(cleaned)?.let { species ->
-                return RowMatch(
-                    key = species.id,
-                    displayText = species.name,
-                    species = species,
-                    fuzzy = false,
-                    candidates = emptyList(),
-                    toastLike = true,
-                    ocrTexts = ocrTexts,
-                    ocrCandidate = species,
-                    ocrConfident = true,
-                    consensus = "ocr",
-                )
-            }
-            // 已知非生物名/料理不再参与模糊与待确认
+        for (cleaned in textCandidates) {
+            // 已知非生物名/料理不再参与精确/模糊匹配与待确认
             if (isKnownNonCreature(cleaned)) continue
             // 界面短词（金色/钓鱼等）不参与近似匹配，避免误配成金鳟/某种鱼
             if (ToastNoise.isUiText(cleaned)) continue
@@ -2064,7 +2213,6 @@ class RecognitionController(
         lexFallback?.let { return it }
         // 未收录：带获得标记，或纯中文物种名样式（弹窗只显示裸名称）都进待确认
         val best = bestRawDisplay(ocrTexts)
-        val rawJoined = ocrTexts.joinToString("")
         val sentenceChars = "。！？，；：…"
         val toastLike = best != null &&
             rawJoined.none { it in sentenceChars } &&
@@ -2114,6 +2262,7 @@ class RecognitionController(
     }
 
     private fun verdictFor(m: RowMatch): String = when {
+        m.species != null && m.consensus == "ocr-ambiguous-icon" -> "相似物种图标确认 → ${m.species.name}"
         m.species != null && m.consensus == "ocr+icon" -> "OCR+图标一致 → ${m.species.name}"
         m.species != null && m.consensus == "ocr-low+icon" -> "OCR低置信+图标一致 → ${m.species.name}"
         m.species != null && m.consensus == "ocr-candidates+icon" -> "OCR候选+图标一致 → ${m.species.name}"
@@ -2122,6 +2271,8 @@ class RecognitionController(
         m.species != null -> "近似匹配 → ${m.displayText}"
         m.consensus == "conflict" ->
             "冲突 → 待确认（OCR ${m.ocrCandidate?.name ?: "?"} / 图标 ${m.iconSpecies?.name ?: "?"}）"
+        m.consensus == "ocr-ambiguous" ->
+            "相似物种歧义 → 待确认「${m.displayText}」"
         m.candidates.isNotEmpty() -> "低置信/含糊 → 待确认「${m.displayText}」"
         m.toastLike -> "未收录/未确认 → 待确认「${m.displayText}」"
         else -> "非弹窗文本"

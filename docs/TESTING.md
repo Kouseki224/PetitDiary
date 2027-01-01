@@ -3,7 +3,7 @@
 ## 自动测试
 
 ```bash
-# 纯 JVM 回归测试（当前 93 项）
+# 纯 JVM 回归测试（当前 95 项）
 ./gradlew :app:regressionTest
 
 # OCR 样张链路（需要内置 samples/ref-full.png）
