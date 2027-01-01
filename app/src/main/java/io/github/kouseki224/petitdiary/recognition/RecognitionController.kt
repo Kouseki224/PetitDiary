@@ -2078,7 +2078,7 @@ class RecognitionController(
             }
         }
         // 整行带额外前后缀时按最长包含匹配，仍优先完整长名；
-        // 仅接受带获得/数量标记且清洗后不再残留动词的弹窗行，避免第三方播报/普通句子抽物种入账
+        // 仅接受带获得/数量标记且清洗后不再残留动词的弹窗行，避免普通界面长句抽物种入账
         val contained = if (
             (ToastText.hasGainMarkers(rawJoined) || ToastText.hasGainMarkers(spacedJoined)) &&
             !ToastText.hasGainMarkers(fullCleaned) && !ToastText.hasGainMarkers(spacedCleaned)
