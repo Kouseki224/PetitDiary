@@ -1659,11 +1659,9 @@ class RecognitionController(
             .orEmpty()
         val hasAmbiguity = ocrSpecies != null && ambiguousFamily.size > 1
         // 图标模型不可用（加载/推理异常）时：普通高置信 OCR 退化为原判定；
-        // 短名可能只是长名的截断（如 招潮蟹 / 清白招潮蟹），必须进入待确认而不是猜基础种
-        if (!outcome.available) {
-            return if (hasAmbiguity) ambiguousPendingRow(m, ambiguousFamily, null) else m
-        }
-        val icon = outcome.result
+        // 歧义短名继续走品质软门控，无反对证据时回落高置信 OCR 基础名
+        if (!outcome.available && !hasAmbiguity) return m
+        val icon = outcome.result?.takeIf { outcome.available }
         val iconCandidate = icon?.species?.takeIf { !icon.vetoed }
         val iconConfident = icon != null && icon.confident && iconCandidate != null
         val iconStrict = icon != null && icon.strict && iconCandidate != null
