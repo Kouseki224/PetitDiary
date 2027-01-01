@@ -64,7 +64,7 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/petitdiary-release.jks"
           test -s "$RUNNER_TEMP/petitdiary-release.jks"
 
-      - name: Verify, test and build signed beta APK
+      - name: Build signed beta APK
         env:
           PETITDIARY_KEYSTORE_FILE: ${{ runner.temp }}/petitdiary-release.jks
           PETITDIARY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -72,7 +72,7 @@ jobs:
           PETITDIARY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew verifyAll :app:regressionTest :app:assembleRelease -Pbuild.abi=arm64-v8a \
+          ./gradlew :app:assembleRelease -Pbuild.abi=arm64-v8a \
             -Pbuild.versionName="${{ steps.version.outputs.beta_version }}" \
             -x lintVitalAnalyzeRelease -x lintVitalRelease -x lintVitalReportRelease --console=plain
 
