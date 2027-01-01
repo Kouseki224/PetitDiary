@@ -1049,43 +1049,50 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         destroyed = true
-        applyAutoFloatOnStop()
-        stopAudioCapture()
-        captureJob?.cancel()
-        captureJob = null
-        handler?.removeCallbacks(stallWatchdog)
-        handler?.removeCallbacks(orientationDebounce)
-        displayListener?.let { l -> runCatching { displayManager?.unregisterDisplayListener(l) } }
-        displayListener = null
-        displayManager = null
-        ServiceLocator.setCaptureActive(false)
-        runCatching {
-            projection?.unregisterCallback(projectionCallback)
-            projection?.stop()
-        }
-        projection = null
-        ServiceLocator.fullFrameProvider = null
-        virtualDisplay?.release()
-        virtualDisplay = null
-        imageReader?.close()
-        imageReader = null
-        handlerThread?.quitSafely()
-        handlerThread = null
-        handler = null
-        ServiceLocator.controller.stop()
-        ServiceLocator.controller.setAutoPaused(false)
-        ServiceLocator.controller.setPaused(false)
-        val sid = sessionId
-        val ranges = snapshotInterruptions(System.currentTimeMillis())
-        if (sid > 0L) {
-            ServiceLocator.appScope.launch {
-                runCatching { ServiceLocator.harvest.closeSession(sid, ranges) }
+        try {
+            runCatching { applyAutoFloatOnStop() }
+            runCatching { stopAudioCapture() }
+            runCatching { captureJob?.cancel() }
+            captureJob = null
+            handler?.removeCallbacks(stallWatchdog)
+            handler?.removeCallbacks(orientationDebounce)
+            displayListener?.let { l -> runCatching { displayManager?.unregisterDisplayListener(l) } }
+            displayListener = null
+            displayManager = null
+            ServiceLocator.setCaptureActive(false)
+            runCatching {
+                projection?.unregisterCallback(projectionCallback)
             }
+            runCatching {
+                projection?.stop()
+            }
+            projection = null
+            ServiceLocator.fullFrameProvider = null
+            runCatching { virtualDisplay?.release() }
+            virtualDisplay = null
+            runCatching { imageReader?.close() }
+            imageReader = null
+            runCatching { handlerThread?.quitSafely() }
+            handlerThread = null
+            handler = null
+            runCatching { ServiceLocator.controller.stop() }
+            runCatching { ServiceLocator.controller.setAutoPaused(false) }
+            runCatching { ServiceLocator.controller.setPaused(false) }
+            val sid = sessionId
+            val ranges = runCatching { snapshotInterruptions(System.currentTimeMillis()) }.getOrDefault(emptyList())
+            if (sid > 0L) {
+                ServiceLocator.appScope.launch {
+                    runCatching { ServiceLocator.harvest.closeSession(sid, ranges) }
+                }
+            }
+            sessionId = 0L
+            sessionAccount = ""
+            sessionDayKey = ""
+        } catch (t: Throwable) {
+            Log.w(TAG, "capture onDestroy cleanup failed", t)
+        } finally {
+            super.onDestroy()
         }
-        sessionId = 0L
-        sessionAccount = ""
-        sessionDayKey = ""
-        super.onDestroy()
     }
 
     companion object {

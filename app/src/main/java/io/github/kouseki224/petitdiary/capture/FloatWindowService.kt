@@ -70,6 +70,7 @@ class FloatWindowService : Service() {
     private var capsule: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var shownActive = false
     private var badgeView: LinearLayout? = null
     private var badgeSpacer: View? = null
     private var badgeHintText: TextView? = null
@@ -668,26 +669,10 @@ class FloatWindowService : Service() {
         // 操作按钮：展开态直接开始/停止记录（不在悬浮窗提供暂停）
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         recordBtn = actionButton("开始记录", ACTION_PRIMARY) {
-            if (ServiceLocator.captureActive.value) {
-                runCatching { stopService(Intent(this, CaptureService::class.java)) }
-                Toast.makeText(this, "已停止记录", Toast.LENGTH_SHORT).show()
-                uiHandler.postDelayed({ applySnapshot(lastSnapshot) }, 500L)
+            if (shownActive || ServiceLocator.captureActive.value) {
+                stopCaptureFromOverlay()
             } else {
-                collapseForPermissionFlow()
-                FloatWindowService.setPermissionFlowHidden(true)
-                runCatching {
-                    startActivity(
-                        Intent(this, CapturePermissionActivity::class.java)
-                            .addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                                        Intent.FLAG_ACTIVITY_NO_ANIMATION,
-                            ),
-                    )
-                }.onFailure {
-                    FloatWindowService.setPermissionFlowHidden(false)
-                    Toast.makeText(this, "无法打开录屏授权：${it.message ?: "请重试"}", Toast.LENGTH_LONG).show()
-                }
+                startCapturePermissionFlow()
             }
         }
         val openBtn = actionButton("打开应用", ACTION_OUTLINE) { openApp() }
@@ -914,6 +899,35 @@ class FloatWindowService : Service() {
             applyExpandedState()
         }
         hideDragTip()
+    }
+
+    private fun stopCaptureFromOverlay() {
+        runCatching { stopService(Intent(this, CaptureService::class.java)) }
+        // 若录屏服务已自行收尾或处于授权隐藏态，停止操作后仍保持悬浮窗可见
+        if (permissionFlowHidden) FloatWindowService.setPermissionFlowHidden(false)
+        if (capsule?.visibility != View.VISIBLE) capsule?.visibility = View.VISIBLE
+        if (handleView != null) handleView?.visibility = View.VISIBLE
+        Toast.makeText(this, "已停止记录", Toast.LENGTH_SHORT).show()
+        applySnapshot(lastSnapshot)
+        uiHandler.postDelayed({ applySnapshot(lastSnapshot) }, 500L)
+    }
+
+    private fun startCapturePermissionFlow() {
+        collapseForPermissionFlow()
+        FloatWindowService.setPermissionFlowHidden(true)
+        runCatching {
+            startActivity(
+                Intent(this, CapturePermissionActivity::class.java)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                    ),
+            )
+        }.onFailure {
+            FloatWindowService.setPermissionFlowHidden(false)
+            Toast.makeText(this, "无法打开录屏授权：${it.message ?: "请重试"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun applyPermissionFlowHidden(hidden: Boolean) {
@@ -1194,6 +1208,7 @@ class FloatWindowService : Service() {
         val st = ctrl.stats.value
         val paused = ctrl.paused || ctrl.autoPaused
         val active = ServiceLocator.captureActive.value
+        shownActive = active
         val now = System.currentTimeMillis()
         val noFrames = active && !paused && st.lastFrameAtMs > 0L && now - st.lastFrameAtMs > 6000L
         val statusLabel = when {
