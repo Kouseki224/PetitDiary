@@ -133,6 +133,6 @@ updateRepository=
 
 - `.github/workflows/ci.yml`：在 push `main` / PR 或手动触发时运行 `verifyAll`、`:app:regressionTest`、`:ocr-core:ocrSampleTest` 与 `:app:assembleDebug`，不接触任何签名密钥，并自动上传 Debug APK Artifact（保留 14 天）。
 - `.github/workflows/release.yml`：推送 `v*` tag 时运行，强制校验 4 项签名 Secrets，验证 APK 签名后生成 `PetitDiary-<version>-arm64-v8a.apk` 与 `SHA256SUMS.txt` 并创建 GitHub Release；缺少任一 Secret 会直接失败。
-- `.github/workflows/beta.yml`：push `main` 或手动触发时运行，使用同一套签名 Secrets 构建 signed Beta APK，上传 Actions Artifact 并更新预发布页 `releases/tag/beta`；版本名带 `-beta.<run>.<sha>` 后缀，不进入正式版更新检查。
+- `.github/workflows/beta.yml`：在 `Android CI` 于 `main` 成功完成后或手动触发时运行，使用同一套签名 Secrets 构建 signed Beta APK，上传 Actions Artifact 并更新预发布页 `releases/tag/beta`；版本名带 `-beta.<run>.<sha>` 后缀，不进入正式版更新检查。
 - 首次推送后请确认两个 workflow 在 GitHub 上实际运行通过（尤其确认 `platforms;android-37.0` / `build-tools;37.0.0` 在 runner 上可安装）。
 - 仓库私有期间，Releases API 与下载资产需要 GitHub 登录，应用内更新不会生效；公开仓库后自动可访问。详见 [RELEASE.md](RELEASE.md)。

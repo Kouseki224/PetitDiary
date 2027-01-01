@@ -42,7 +42,7 @@ Release 资产固定包含两项：APK 与 `SHA256SUMS.txt`（APK 的 SHA-256 �
 
 ### 自动 Beta 测试包
 
-`.github/workflows/beta.yml` 会在每次 push `main` 或手动触发时自动构建测试包：
+`.github/workflows/beta.yml` 会在 `Android CI` 于 `main` 分支执行成功后（`workflow_run`）或手动触发时自动构建测试包；同一提交先完成 CI 校验，再单独签名打包，PR 或 CI 失败不会产出 Beta：
 
 - 使用与正式版相同的 4 个签名 Secrets 构建 signed `arm64-v8a` Release APK；
 - 版本名为 `<当前 versionName>-beta.<run_number>.<short_sha>`，沿用当前 `versionCode` 与正式签名，可覆盖安装旧 Beta 或同 versionCode 正式版；

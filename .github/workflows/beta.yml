@@ -1,8 +1,9 @@
 name: Beta Build
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -14,12 +15,16 @@ concurrency:
 
 jobs:
   beta:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
+    env:
+      TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-java@v4
         with:
@@ -109,7 +114,7 @@ jobs:
           | 项目 | 内容 |
           | --- | --- |
           | 版本 | \`${{ steps.version.outputs.beta_version }}\`（\`versionCode ${{ steps.assets.outputs.version_code }}\`） |
-          | 提交 | [\`${{ steps.version.outputs.short_sha }}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) |
+          | 提交 | [\`${{ steps.version.outputs.short_sha }}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${TARGET_SHA}) |
           | 构建 | [Actions #${GITHUB_RUN_NUMBER}](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) |
           | 签名 | 与正式版相同的 Release 签名 |
 
@@ -143,7 +148,7 @@ jobs:
           fi
           gh release create beta release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --target "$TARGET_SHA" \
             --title "PetitDiary Beta" \
             --notes-file "$RUNNER_TEMP/beta-body.md" \
             --prerelease \
