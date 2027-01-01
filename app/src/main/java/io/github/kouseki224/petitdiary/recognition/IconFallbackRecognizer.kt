@@ -173,14 +173,16 @@ class IconFallbackRecognizer(
         height: Int,
         row: List<LineBox>?,
         categoryHint: String? = null,
+        maxProbes: Int = MAX_PROBES,
     ): Outcome {
         if (!ensureLoaded()) return Outcome(available = false, result = null)
         val crops = buildCrops(width, height, row)
         var best: IconResult? = null
         var probes = 0
         var inferred = 0
+        val probeLimit = maxProbes.coerceIn(1, MAX_PROBES)
         for (crop in crops) {
-            if (probes >= MAX_PROBES) break
+            if (probes >= probeLimit) break
             probes++
             val r = runCrop(pixels, width, height, crop, categoryHint) ?: continue
             inferred++

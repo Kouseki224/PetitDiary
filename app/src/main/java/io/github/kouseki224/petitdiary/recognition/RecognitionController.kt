@@ -796,7 +796,8 @@ class RecognitionController(
                     // OCR 高置信且已确认物种时直接入账；短名可能被长名截断时仍交给图标模型消歧
                     if (m.species != null && m.ocrConfident && !catalog.isAmbiguousShortName(m.species)) continue
                     val outcome = runCatching {
-                        iconRecognizer.recognize(px, w, h, activeRows.getOrNull(i), categoryHint)
+                        val probes = if (m.species != null && catalog.isAmbiguousShortName(m.species)) 3 else 9
+                        iconRecognizer.recognize(px, w, h, activeRows.getOrNull(i), categoryHint, probes)
                     }.getOrNull() ?: IconFallbackRecognizer.Outcome(available = false, result = null)
                     baseMatches[i] = reconcileRow(m, outcome)
                 }
@@ -1658,9 +1659,7 @@ class RecognitionController(
             ?.let { catalog.ambiguityFamily(it) }
             .orEmpty()
         val hasAmbiguity = ocrSpecies != null && ambiguousFamily.size > 1
-        // 图标模型不可用（加载/推理异常）时：普通高置信 OCR 退化为原判定；
-        // 歧义短名继续走品质软门控，无反对证据时回落高置信 OCR 基础名
-        if (!outcome.available && !hasAmbiguity) return m
+        // 图标模型不可用时仍走下方软门控：高置信 OCR 直接保留，模糊/低置信进入待确认
         val icon = outcome.result?.takeIf { outcome.available }
         val iconCandidate = icon?.species?.takeIf { !icon.vetoed }
         val iconConfident = icon != null && icon.confident && iconCandidate != null
@@ -2026,17 +2025,14 @@ class RecognitionController(
             )
         }
         val blacklist = ServiceLocator.settings.nicknameBlacklist
-        val textCandidates = LinkedHashSet<String>()
-        fun addCandidate(raw: String) {
+        // 仅对整行文本做错字修正、精确与模糊匹配；单个分段只参与结构化兜底，避免拆段误命中
+        val rowCandidates = LinkedHashSet<String>()
+        fun addRowCandidate(raw: String) {
             val cleaned = ToastText.clean(raw)
-            if (cleaned.length >= 2) textCandidates.add(cleaned)
+            if (cleaned.length >= 2) rowCandidates.add(cleaned)
         }
-        addCandidate(rawJoined)
-        addCandidate(spacedJoined)
-        parts.map { ToastText.clean(it) }
-            .filter { it.length >= 2 }
-            .sortedByDescending { it.length }
-            .forEach { textCandidates.add(it) }
+        addRowCandidate(rawJoined)
+        addRowCandidate(spacedJoined)
         val fullCleaned = ToastText.clean(rawJoined)
         val spacedCleaned = ToastText.clean(spacedJoined)
         if ((fullCleaned.length >= 2 && isKnownNonCreature(fullCleaned)) ||
@@ -2052,8 +2048,8 @@ class RecognitionController(
                 ocrTexts = ocrTexts,
             )
         }
-        // 生僻字形近词修正：如「彩石螃鲏」→「彩石鳑鲏」，整行优先于分段
-        for (cleaned in textCandidates.toList()) {
+        // 生僻字形近词修正：如「彩石螃鲏」→「彩石鳑鲏」，仅整行修正后精确命中时采用
+        for (cleaned in rowCandidates.toList()) {
             val fixed = ToastText.fixOcrTypos(cleaned)
             if (fixed != cleaned) {
                 catalog.exactMatch(fixed)?.let { sp ->
@@ -2065,8 +2061,8 @@ class RecognitionController(
                 }
             }
         }
-        // 整行拼接优先于分段命中，避免「清白」+「招潮蟹」拆行时先命中基础种「招潮蟹」
-        for (cleaned in textCandidates) {
+        // 精确匹配只看整行候选，避免拆段先命中基础种或杂项文本
+        for (cleaned in rowCandidates) {
             if (isKnownNonCreature(cleaned)) continue
             catalog.exactMatch(cleaned)?.let { sp ->
                 return RowMatch(
@@ -2130,13 +2126,12 @@ class RecognitionController(
                 consensus = "ocr-low",
             )
         }
-        for (cleaned in textCandidates) {
-            // 已知非生物名/料理不再参与精确/模糊匹配与待确认
+        for (cleaned in rowCandidates) {
+            // 已知非生物名/料理不再参与模糊匹配与待确认
             if (isKnownNonCreature(cleaned)) continue
             // 界面短词（金色/钓鱼等）不参与近似匹配，避免误配成金鳟/某种鱼
             if (ToastNoise.isUiText(cleaned)) continue
-            val m = catalog.matchName(cleaned, allowShortNear = true)
-            when (m) {
+            when (val m = catalog.matchName(cleaned, allowShortNear = true)) {
                 is CatalogRepository.MatchResult.Exact ->
                     return RowMatch(
                         key = m.species.id,
