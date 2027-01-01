@@ -262,6 +262,22 @@ class AuxAssistTest {
     }
 
     @Test
+    fun friendNameSublineUnderOriginalToastDropsWholeSlot() {
+        val rows = listOf(
+            FriendToastFilter.RowGeo("获得了海胆 x1", 22f, 80f, 190f, 101f),
+            FriendToastFilter.RowGeo("小明", 18f, 82f, 116f, 129f),
+        )
+        val res = FriendToastFilter.findFriendSlotDrops(rows, listOf(true, false), emptyList())
+        assertEquals(setOf(0, 1), res.drop)
+        val own = listOf(
+            FriendToastFilter.RowGeo("获得了海胆 x1", 22f, 80f, 190f, 101f),
+            FriendToastFilter.RowGeo("尺寸 32cm", 14f, 82f, 150f, 129f),
+        )
+        val ownRes = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
+        assertTrue(ownRes.drop.isEmpty())
+    }
+
+    @Test
     fun friendPotentialLineKeepsOwnAttributeSublineAndTime() {
         val own = listOf(
             FriendToastFilter.RowGeo("虹鳟", 22f, 80f, 170f, 300f),

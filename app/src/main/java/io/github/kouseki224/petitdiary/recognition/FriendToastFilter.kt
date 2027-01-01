@@ -4,7 +4,7 @@ import io.github.kouseki224.petitdiary.util.ToastText
 import io.github.kouseki224.petitdiary.util.ToastNoise
 
 // 联机好友/同岛玩家播报的文本结构规则：
-// 好友吐司通常是「无自身捕获动词的主行 + 正下方紧凑小号灰色昵称副行」，整槽跳过，不把副行昵称当未知物种。
+// 好友吐司是原收获提示主行 + 正下方紧凑小号灰色好友名称副行，整槽跳过，不把副行昵称当未知物种。
 object FriendToastFilter {
     private val FRIEND_MARKERS = listOf(
         "好友", "友邻", "队友", "同伴", "玩家", "拜访", "访客", "帮助", "赠送", "送给", "送来", "的渔获",
@@ -123,7 +123,6 @@ object FriendToastFilter {
                 if (dy < main.height * 0.35f || dy > main.height * 2.1f) continue
                 if (sub.height < main.height * 0.18f || sub.height > main.height * 1.2f + 4f) continue
                 if (!aligned(main, sub)) continue
-                if (hasSelfCatchVerb(main.text)) continue
                 if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
                 if (gap < bestGap) {
                     bestGap = gap
@@ -164,7 +163,7 @@ object FriendToastFilter {
             if (i in drop) continue
             val main = rows[i]
             if (main.height <= 0f) continue
-            if (hasSelfCatchVerb(main.text)) continue
+            // 好友提示沿用原收获主行（可能包含获得/捕获动词），只要求下方对齐的昵称副行不是属性/物种行
             if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
             val mainClean = ToastText.clean(main.text)
             for (j in i + 1 until rows.size) {
