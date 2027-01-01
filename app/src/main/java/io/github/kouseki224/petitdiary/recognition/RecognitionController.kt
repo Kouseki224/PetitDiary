@@ -1992,10 +1992,9 @@ class RecognitionController(
                 if (dy < main.height * 0.35f || dy > main.height * 1.8f) return@filter false
                 !(kotlin.math.abs(sub.left - main.left) > main.height * 2.2f && sub.left > main.left + main.height * 6f)
             }
-            // 属性/焕彩/物种名副行说明更像自己的多行吐司，不按像素好友吐司丢弃
+            // 数量/焕彩/新图鉴副行说明更像自己的多行吐司，不按像素好友吐司丢弃
             if (alignedSubs.any { j ->
-                    val t = info[j].text
-                    catalogFlags[j] || FriendToastFilter.isBenignSubline(t, isCatalogSpecies = false)
+                    FriendToastFilter.isBenignSubline(info[j].text)
                 }
             ) continue
             drop.add(i)

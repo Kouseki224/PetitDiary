@@ -190,10 +190,13 @@ class AuxAssistTest {
         assertTrue(FriendToastFilter.hasSelfCatchVerb("钓到了虹鳟"))
         assertTrue(FriendToastFilter.hasSelfCatchVerb("+1 虹鳟"))
         assertFalse(FriendToastFilter.hasSelfCatchVerb("虹鳟"))
-        assertTrue(FriendToastFilter.isBenignSubline("尺寸 32cm", isCatalogSpecies = false))
-        assertTrue(FriendToastFilter.isBenignSubline("虹鳟", isCatalogSpecies = true))
-        assertTrue(FriendToastFilter.looksLikeNicknameSubline("小橘", isCatalogSpecies = false))
-        assertFalse(FriendToastFilter.looksLikeNicknameSubline("虹鳟", isCatalogSpecies = true))
+        assertTrue(FriendToastFilter.isBenignSubline("×2"))
+        assertTrue(FriendToastFilter.isBenignSubline("焕彩"))
+        assertTrue(FriendToastFilter.isBenignSubline("新图鉴"))
+        assertFalse(FriendToastFilter.isBenignSubline("尺寸 32cm"))
+        assertTrue(FriendToastFilter.looksLikeNicknameSubline("小橘"))
+        assertTrue(FriendToastFilter.looksLikeNicknameSubline("一二三四五六七八九十一二三四五六七八"))
+        assertTrue(FriendToastFilter.looksLikeNicknameSubline("虹鳟"))
     }
 
     @Test
@@ -225,7 +228,7 @@ class AuxAssistTest {
     }
 
     @Test
-    fun friendSlotFilterKeepsNearbyOwnToastAndBenignAttributeSubline() {
+    fun friendSlotFilterKeepsNearbyOwnToastAndBenignQtySubline() {
         val mixed = listOf(
             FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 340f),
             FriendToastFilter.RowGeo("队友钓获", 18f, 82f, 172f, 366f),
@@ -236,17 +239,17 @@ class AuxAssistTest {
         assertFalse(2 in res.drop)
         val own = listOf(
             FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 300f),
-            FriendToastFilter.RowGeo("尺寸 32cm", 14f, 80f, 170f, 322f),
+            FriendToastFilter.RowGeo("×2", 14f, 80f, 120f, 322f),
         )
         val ownRes = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
-        assertTrue(ownRes.drop.isEmpty(), "benign own attribute subline must not be treated as friend")
+        assertTrue(ownRes.drop.isEmpty(), "benign own qty subline must not be treated as friend")
     }
 
     @Test
     fun friendMarkerKeepsOriginalVocabularyAndSkipPairsLongNickname() {
         assertTrue(FriendToastFilter.hasFriendMarker("好友小明钓获"))
         assertFalse(FriendToastFilter.hasFriendMarker("朋友钓到了虹鳟"))
-        assertTrue(FriendToastFilter.isBenignSubline("07:15", isCatalogSpecies = false))
+        assertTrue(FriendToastFilter.looksLikeNicknameSubline("小明：星野"))
         val rows = listOf(
             FriendToastFilter.RowGeo("盘鲍", 22f, 80f, 170f, 101f),
             FriendToastFilter.RowGeo("一二三四五六七八九十一二三四五六七八", 18f, 82f, 260f, 129f),
@@ -269,19 +272,28 @@ class AuxAssistTest {
         )
         val res = FriendToastFilter.findFriendSlotDrops(rows, listOf(true, false), emptyList())
         assertEquals(setOf(0, 1), res.drop)
+        val longName = listOf(
+            FriendToastFilter.RowGeo("获得了海胆 x1", 22f, 80f, 190f, 101f),
+            FriendToastFilter.RowGeo("一二三四五六七八九十一二三四五六七八", 18f, 82f, 260f, 129f),
+        )
+        assertEquals(setOf(0, 1), FriendToastFilter.findFriendSlotDrops(longName, listOf(true, false), emptyList()).drop)
+        val punctuated = listOf(
+            FriendToastFilter.RowGeo("获得了海胆 x1", 22f, 80f, 190f, 101f),
+            FriendToastFilter.RowGeo("小明：星野", 18f, 82f, 150f, 129f),
+        )
+        assertEquals(setOf(0, 1), FriendToastFilter.findFriendSlotDrops(punctuated, listOf(true, false), emptyList()).drop)
         val own = listOf(
             FriendToastFilter.RowGeo("获得了海胆 x1", 22f, 80f, 190f, 101f),
-            FriendToastFilter.RowGeo("尺寸 32cm", 14f, 82f, 150f, 129f),
+            FriendToastFilter.RowGeo("×2", 14f, 82f, 120f, 129f),
         )
-        val ownRes = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
-        assertTrue(ownRes.drop.isEmpty())
+        assertTrue(FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList()).drop.isEmpty())
     }
 
     @Test
-    fun friendPotentialLineKeepsOwnAttributeSublineAndTime() {
+    fun friendPotentialLineKeepsOwnNewCatchSubline() {
         val own = listOf(
             FriendToastFilter.RowGeo("虹鳟", 22f, 80f, 170f, 300f),
-            FriendToastFilter.RowGeo("07:15", 14f, 80f, 170f, 322f),
+            FriendToastFilter.RowGeo("新图鉴", 14f, 80f, 170f, 322f),
         )
         val res = FriendToastFilter.findFriendSlotDrops(own, listOf(true, false), emptyList())
         assertTrue(res.drop.isEmpty())

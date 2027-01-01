@@ -1,7 +1,6 @@
 package io.github.kouseki224.petitdiary.recognition
 
 import io.github.kouseki224.petitdiary.util.ToastText
-import io.github.kouseki224.petitdiary.util.ToastNoise
 
 // 联机好友/同岛玩家播报的文本结构规则：
 // 好友吐司是原收获提示主行 + 正下方紧凑小号灰色好友名称副行，整槽跳过，不把副行昵称当未知物种。
@@ -10,14 +9,8 @@ object FriendToastFilter {
         "好友", "友邻", "队友", "同伴", "玩家", "拜访", "访客", "帮助", "赠送", "送给", "送来", "的渔获",
     )
     private val SELF_VERBS = listOf("钓到", "钓上", "捕获", "获得", "拾取", "恭喜")
-    private val ATTR_LABELS = listOf(
-        "新纪录", "新记录", "新发现", "已收录", "图鉴",
-        "体长", "尺寸", "重量", "长度", "特大", "超大", "大号", "巨型", "迷你",
-    )
     private val PLUS_NUM = Regex("[+＋]\\s*\\d")
     private val QTY_ONLY = Regex("^(?:[×xX*＋+]\\s*\\d+|\\+\\d+)$")
-    private val ATTR_UNIT = Regex("\\d+(?:\\.\\d+)?\\s*(?:cm|CM|厘米|kg|KG|克|g|G|米|m|星)")
-    private val CLOCK_TIME = Regex("\\d{1,2}[:：]\\d{2}")
 
     fun hasFriendMarker(text: String): Boolean = FRIEND_MARKERS.any { text.contains(it) }
 
@@ -26,31 +19,21 @@ object FriendToastFilter {
         return PLUS_NUM.containsMatchIn(text)
     }
 
-    // 属性/数量/焕彩/新图鉴副行不是好友昵称；物种名副行（堆叠换行）也保留
-    fun isBenignSubline(text: String, isCatalogSpecies: Boolean): Boolean {
+    // 数量/焕彩/新图鉴副行不是好友昵称；其余对齐主行下方的小字按好友名称处理
+    fun isBenignSubline(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return true
-        if (isCatalogSpecies) return true
         if (QTY_ONLY.matches(trimmed)) return true
         if (ToastText.isRadiant(trimmed)) return true
         if (ToastText.isNewCatch(trimmed)) return true
-        if (ToastText.hasGainMarkers(trimmed)) return true
-        if (ATTR_LABELS.any { trimmed.contains(it) }) return true
-        if (ATTR_UNIT.containsMatchIn(trimmed)) return true
-        if (CLOCK_TIME.containsMatchIn(trimmed)) return true
-        if (ToastNoise.isUiText(trimmed)) return true
         return false
     }
 
-    fun looksLikeNicknameSubline(text: String, isCatalogSpecies: Boolean): Boolean {
+    fun looksLikeNicknameSubline(text: String): Boolean {
         val trimmed = text.trim()
-        if (trimmed.length !in 2..16) return false
-        if (isBenignSubline(trimmed, isCatalogSpecies)) return false
-        if (trimmed.contains('。') || trimmed.contains('！') || trimmed.contains('？') ||
-            trimmed.contains('，') || trimmed.contains('：')
-        ) return false
-        val hasWordChar = trimmed.any { it.isLetterOrDigit() || it in '\u4e00'..'\u9fff' }
-        return hasWordChar
+        if (trimmed.isEmpty()) return false
+        if (isBenignSubline(trimmed)) return false
+        return trimmed.any { it.isLetterOrDigit() || it in '\u4e00'..'\u9fff' }
     }
 
     private fun normalizedSkipNames(names: Collection<String>): Set<String> = names
@@ -123,7 +106,7 @@ object FriendToastFilter {
                 if (dy < main.height * 0.35f || dy > main.height * 2.1f) continue
                 if (sub.height < main.height * 0.18f || sub.height > main.height * 1.2f + 4f) continue
                 if (!aligned(main, sub)) continue
-                if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
+                if (!flagAt(i) && isBenignSubline(main.text)) continue
                 if (gap < bestGap) {
                     bestGap = gap
                     best = i
@@ -136,9 +119,9 @@ object FriendToastFilter {
             if (index in drop) return
             val sub = rows[index]
             // 跳过名单命中时，即使昵称过长或带标点，只要不是图鉴物种/属性副行，同样连同上方主行整槽剔除
-            val looksLikeSubline = looksLikeNicknameSubline(sub.text, flagAt(index)) ||
+            val looksLikeSubline = looksLikeNicknameSubline(sub.text) ||
                 hasFriendMarker(sub.text) ||
-                (!flagAt(index) && !isBenignSubline(sub.text, isCatalogSpecies = false))
+                (!flagAt(index) && !isBenignSubline(sub.text))
             val mainIndex = if (looksLikeSubline) pairMainAbove(index) else null
             drop.add(index)
             if (mainIndex != null) drop.add(mainIndex)
@@ -163,8 +146,8 @@ object FriendToastFilter {
             if (i in drop) continue
             val main = rows[i]
             if (main.height <= 0f) continue
-            // 好友提示沿用原收获主行（可能包含获得/捕获动词），只要求下方对齐的昵称副行不是属性/物种行
-            if (!flagAt(i) && isBenignSubline(main.text, isCatalogSpecies = false)) continue
+            // 好友提示沿用原收获主行（可能包含获得/捕获动词），只要求下方对齐的昵称副行不是数量/焕彩/新图鉴
+            if (!flagAt(i) && isBenignSubline(main.text)) continue
             val mainClean = ToastText.clean(main.text)
             for (j in i + 1 until rows.size) {
                 if (j in drop) continue
@@ -177,7 +160,7 @@ object FriendToastFilter {
                 if (sub.height < main.height * 0.18f || sub.height > main.height * 1.2f + 4f) continue
                 if (!aligned(main, sub)) continue
                 if (hasSelfCatchVerb(sub.text)) continue
-                if (!looksLikeNicknameSubline(sub.text, flagAt(j))) continue
+                if (!looksLikeNicknameSubline(sub.text)) continue
                 drop.add(i)
                 drop.add(j)
                 hits.add(mainClean.ifEmpty { main.text } to sub.text)
