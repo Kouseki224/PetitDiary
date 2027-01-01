@@ -17,6 +17,14 @@ class CatalogNameResolverTest {
         Sp("41290", "香拟花鮨"),
         Sp("44055", "螳螂"),
         Sp("44056", "兰花螳螂"),
+        Sp("43014", "海胆"),
+        Sp("43023", "蓝礼服海胆"),
+        Sp("43114", "斑蘑海胆"),
+        Sp("43007", "寄居蟹"),
+        Sp("43037", "红纹寄居蟹"),
+        Sp("43080", "海螯虾"),
+        Sp("43030", "海神后海螯虾"),
+        Sp("43118", "拟海螯虾"),
     ).map { TextNormalizer.normalize(it.name) to it }
 
     @Test
@@ -25,6 +33,9 @@ class CatalogNameResolverTest {
         assertEquals(listOf("清白招潮蟹", "丑招潮蟹"), variants.getValue("43064").map { it.name })
         assertEquals(listOf("香拟花鮨"), variants.getValue("41264").map { it.name })
         assertEquals(listOf("兰花螳螂"), variants.getValue("44055").map { it.name })
+        assertEquals(setOf("蓝礼服海胆", "斑蘑海胆"), variants.getValue("43014").map { it.name }.toSet())
+        assertEquals(listOf("红纹寄居蟹"), variants.getValue("43007").map { it.name })
+        assertEquals(setOf("海神后海螯虾", "拟海螯虾"), variants.getValue("43080").map { it.name }.toSet())
         assertFalse(variants.containsKey("43095"))
         assertFalse(variants.containsKey("43113"))
         assertFalse(variants.containsKey("41290"))

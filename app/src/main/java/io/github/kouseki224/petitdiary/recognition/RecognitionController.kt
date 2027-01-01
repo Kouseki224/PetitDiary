@@ -3,6 +3,7 @@ package io.github.kouseki224.petitdiary.recognition
 import android.graphics.Bitmap
 import android.os.SystemClock
 import io.github.kouseki224.petitdiary.data.AccountUidReader
+import io.github.kouseki224.petitdiary.data.AmbiguousSpeciesResolver
 import io.github.kouseki224.petitdiary.data.CatalogRepository
 import io.github.kouseki224.petitdiary.data.HarvestRepository
 import io.github.kouseki224.petitdiary.data.NameFuzzy
@@ -1687,55 +1688,46 @@ class RecognitionController(
         m.ocrCandidate?.let { merged.add(it) }
         m.candidates.forEach { merged.add(it) }
 
-        // 短名可能只是长名的边缘截断：优先用图标识别与图标品质消歧，确认不了就进待确认
+        // 短名可能只是长名的边缘截断：优先用图标物种与品质过滤消歧；
+        // 图标不明确时回落高置信 OCR 基础名，仅在有明确矛盾或候选不唯一时进入待确认
         if (hasAmbiguity && ocrSpecies != null) {
-            if (icon != null && iconConfident && iconCandidate != null) {
-                if (iconCandidate.id == ocrSpecies.id &&
-                    iconAgreesWithSpeciesQuality(icon, ocrSpecies)
-                ) {
-                    return m.copy(
-                        key = iconCandidate.id,
-                        displayText = iconCandidate.name,
-                        species = iconCandidate,
-                        fuzzy = false,
-                        candidates = emptyList(),
-                        toastLike = true,
-                        ocrCandidate = iconCandidate,
-                        ocrConfident = m.ocrConfident,
-                        iconSpecies = iconCandidate,
-                        iconCosine = icon.cosine,
-                        iconMargin = icon.margin,
-                        iconQuality = qLabel,
-                        iconQualityProb = qProb,
-                        iconRadiant = qRadiant,
-                        iconState = sLabel,
-                        consensus = "ocr+icon",
-                    )
-                }
-                val sameFamily = ambiguousFamily.any { it.id == iconCandidate.id }
-                if (sameFamily && iconAgreesWithSpeciesQuality(icon, iconCandidate)) {
-                    return m.copy(
-                        key = iconCandidate.id,
-                        displayText = iconCandidate.name,
-                        species = iconCandidate,
-                        fuzzy = false,
-                        candidates = emptyList(),
-                        toastLike = true,
-                        ocrCandidate = ocrSpecies,
-                        ocrConfident = false,
-                        iconSpecies = iconCandidate,
-                        iconCosine = icon.cosine,
-                        iconMargin = icon.margin,
-                        iconQuality = qLabel,
-                        iconQualityProb = qProb,
-                        iconRadiant = qRadiant,
-                        iconState = sLabel,
-                        consensus = "ocr-ambiguous-icon",
-                    )
-                }
-                return ambiguousPendingRow(m, ambiguousFamily, icon)
+            val observedQuality = when (icon?.quality?.quality) {
+                IconFallbackRecognizer.IconQuality.Normal -> Quality.GRAY
+                IconFallbackRecognizer.IconQuality.Purple -> Quality.PURPLE
+                IconFallbackRecognizer.IconQuality.Gold -> Quality.GOLD
+                else -> null
             }
-            return ambiguousPendingRow(m, ambiguousFamily, icon)
+            val resolved = AmbiguousSpeciesResolver.resolve(
+                ocrBase = ocrSpecies,
+                family = ambiguousFamily,
+                iconCandidate = iconCandidate,
+                iconConfident = iconConfident,
+                observedQuality = observedQuality,
+                observedQualityConfidence = icon?.quality?.confidence ?: 0f,
+            )
+            val chosen = resolved.species
+            if (chosen != null) {
+                val baseChosen = chosen.id == ocrSpecies.id
+                return m.copy(
+                    key = chosen.id,
+                    displayText = chosen.name,
+                    species = chosen,
+                    fuzzy = false,
+                    candidates = emptyList(),
+                    toastLike = true,
+                    ocrCandidate = if (baseChosen) chosen else ocrSpecies,
+                    ocrConfident = if (baseChosen) m.ocrConfident else false,
+                    iconSpecies = iconCandidate,
+                    iconCosine = icon?.cosine ?: 0f,
+                    iconMargin = icon?.margin ?: 0f,
+                    iconQuality = qLabel,
+                    iconQualityProb = qProb,
+                    iconRadiant = qRadiant,
+                    iconState = sLabel,
+                    consensus = resolved.consensus,
+                )
+            }
+            return ambiguousPendingRow(m, resolved.candidates, icon)
         }
 
         if (iconConfident && icon != null && iconCandidate != null) {
@@ -1871,20 +1863,6 @@ class RecognitionController(
             iconState = sLabel,
             consensus = if (m.candidates.isNotEmpty()) "ocr-low" else "unverified",
         )
-    }
-
-    private fun iconAgreesWithSpeciesQuality(
-        icon: IconFallbackRecognizer.IconResult,
-        species: Species,
-    ): Boolean {
-        val q = icon.quality ?: return false
-        val idx = when (species.quality) {
-            Quality.GRAY -> 0
-            Quality.PURPLE -> 2
-            Quality.GOLD -> 3
-            else -> return false
-        }
-        return q.probs.getOrNull(idx)?.let { it >= 0.55f } == true
     }
 
     private fun ambiguousPendingRow(
@@ -2266,6 +2244,8 @@ class RecognitionController(
 
     private fun verdictFor(m: RowMatch): String = when {
         m.species != null && m.consensus == "ocr-ambiguous-icon" -> "相似物种图标确认 → ${m.species.name}"
+        m.species != null && m.consensus == "ocr-ambiguous-quality" -> "相似物种品质确认 → ${m.species.name}"
+        m.species != null && m.consensus == "ocr-ambiguous-fallback" -> "相似物种名称回落 → ${m.species.name}"
         m.species != null && m.consensus == "ocr+icon" -> "OCR+图标一致 → ${m.species.name}"
         m.species != null && m.consensus == "ocr-low+icon" -> "OCR低置信+图标一致 → ${m.species.name}"
         m.species != null && m.consensus == "ocr-candidates+icon" -> "OCR候选+图标一致 → ${m.species.name}"
