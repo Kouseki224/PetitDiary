@@ -1702,6 +1702,7 @@ class RecognitionController(
                 iconConfident = iconConfident,
                 observedQuality = observedQuality,
                 observedQualityConfidence = icon?.quality?.confidence ?: 0f,
+                ocrConfident = m.ocrConfident,
             )
             val chosen = resolved.species
             if (chosen != null) {

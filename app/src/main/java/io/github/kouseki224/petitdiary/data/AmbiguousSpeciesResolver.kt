@@ -17,6 +17,7 @@ object AmbiguousSpeciesResolver {
         iconConfident: Boolean,
         observedQuality: String?,
         observedQualityConfidence: Float,
+        ocrConfident: Boolean = true,
     ): AmbiguousResolution {
         val knownQuality = observedQuality?.takeIf {
             it in Quality.ALL && it != Quality.UNKNOWN && observedQualityConfidence >= MIN_QUALITY_CONFIDENCE
@@ -24,12 +25,16 @@ object AmbiguousSpeciesResolver {
         val qualityMatches = if (knownQuality != null) family.filter { it.quality == knownQuality } else emptyList()
         fun accept(species: Species, consensus: String) =
             AmbiguousResolution(species, emptyList(), consensus)
-        fun pending(candidates: List<Species>) =
+        // 高置信 OCR 基础名不做硬拦截：证据不足或互相冲突时回落基础名，仅低置信候选才进待确认
+        fun pending(candidates: List<Species>) = if (ocrConfident) {
+            accept(ocrBase, "ocr-ambiguous-fallback")
+        } else {
             AmbiguousResolution(
                 null,
                 candidates.distinctBy { it.id }.ifEmpty { family },
                 "ocr-ambiguous",
             )
+        }
 
         val iconInFamily = iconCandidate?.let { c -> family.firstOrNull { it.id == c.id } }
         if (iconConfident && iconCandidate != null) {

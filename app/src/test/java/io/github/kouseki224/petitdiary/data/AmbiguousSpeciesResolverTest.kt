@@ -120,10 +120,26 @@ class AmbiguousSpeciesResolverTest {
             iconConfident = false,
             observedQuality = Quality.PURPLE,
             observedQualityConfidence = 0.8f,
+            ocrConfident = false,
         )
         assertNull(resolved.species)
         assertEquals("ocr-ambiguous", resolved.consensus)
         assertEquals(setOf("43023", "43025"), resolved.candidates.map { it.id }.toSet())
+    }
+
+    @Test
+    fun confidentOcrBaseFallsBackInsteadOfPendingWhenQualityIsAmbiguous() {
+        val resolved = AmbiguousSpeciesResolver.resolve(
+            ocrBase = seaUrchin,
+            family = listOf(seaUrchin, seaUrchinPurple, seaUrchinPurple2, seaUrchinGold),
+            iconCandidate = seaUrchinPurple,
+            iconConfident = false,
+            observedQuality = Quality.PURPLE,
+            observedQualityConfidence = 0.8f,
+            ocrConfident = true,
+        )
+        assertEquals("43014", resolved.species?.id)
+        assertEquals("ocr-ambiguous-fallback", resolved.consensus)
     }
 
     @Test
