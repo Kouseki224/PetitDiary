@@ -4,7 +4,7 @@
 
 `https://raw.githubusercontent.com/Kouseki224/PetitDiary/main/announcements.json`
 
-仓库为 Private 时该地址不可匿名访问，应用会静默回退到本地缓存；仓库 Public 后生效。
+仓库需保持 Public，应用才能匿名访问该地址；获取失败时会保留上次缓存或静默回退。
 
 ## 字段
 
@@ -14,14 +14,14 @@
   "items": [
     {
       "id": "2026-12-open-source",
-      "revision": 1,
-      "title": "种星日记 1.1.0 开源啦",
+      "revision": 2,
+      "title": "关于种星日记的开源与使用说明",
       "summary": "一句话摘要",
       "body": "正文，可包含换行",
       "severity": "info",
       "pinned": true,
       "popup": true,
-      "publishedAt": "2026-12-30T00:00:00+08:00",
+      "publishedAt": "2027-01-01T00:00:00+08:00",
       "expiresAt": null,
       "actionLabel": "查看项目主页",
       "actionUrl": "https://github.com/Kouseki224/PetitDiary"
