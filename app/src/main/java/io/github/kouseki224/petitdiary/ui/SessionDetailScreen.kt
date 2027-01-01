@@ -56,6 +56,7 @@ import io.github.kouseki224.petitdiary.data.EventSource
 import io.github.kouseki224.petitdiary.data.EventStatus
 import io.github.kouseki224.petitdiary.data.HarvestEventEntity
 import io.github.kouseki224.petitdiary.data.Quality
+import io.github.kouseki224.petitdiary.data.SessionGameDay
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.ui.components.AppIcons
 import io.github.kouseki224.petitdiary.ui.components.DiaryCard
@@ -77,7 +78,7 @@ import io.github.kouseki224.petitdiary.util.TimeUtil
 import kotlinx.coroutines.launch
 
 @Composable
-fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
+fun SessionDetailScreen(nav: AppNav, sessionId: Long, dayKey: String? = null) {
     val harvest = ServiceLocator.harvest
     val catalog = ServiceLocator.catalog
     val scope = rememberCoroutineScope()
@@ -87,8 +88,18 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
     val session by remember(sessionId) {
         kotlinx.coroutines.flow.flow { emit(harvest.sessionById(sessionId)) }
     }.collectAsStateWithLifecycle(null)
-    val events by harvest.sessionEvents(sessionId).collectAsStateWithLifecycle(emptyList())
-    val sessionDayKey = session?.let { TimeUtil.gameDayKey(it.startedAt) }
+    val allEvents by harvest.sessionEvents(sessionId).collectAsStateWithLifecycle(emptyList())
+    val sessionDayKey = dayKey ?: session?.let { TimeUtil.gameDayKey(it.startedAt) }
+    val events = remember(allEvents, dayKey) {
+        if (dayKey == null) allEvents else allEvents.filter { TimeUtil.gameDayKey(it.capturedAt) == dayKey }
+    }
+    val sessionNow = System.currentTimeMillis()
+    val daySlice = session?.let { s ->
+        val end = s.endedAt ?: sessionNow
+        sessionDayKey?.let { key -> SessionGameDay.sliceForDay(key, s.startedAt, end) }
+    }
+    val displayStart = daySlice?.startedAt ?: session?.startedAt
+    val displayEnd = daySlice?.endedAt ?: session?.endedAt ?: sessionNow
 
     var filter by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<HarvestEventEntity?>(null) }
@@ -209,10 +220,16 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                 Spacer(Modifier.height(8.dp))
                 val s = session
                 SubHeader(
-                    title = s?.let { TimeUtil.gameDayDateLabel(TimeUtil.gameDayKey(it.startedAt)) + " · 游玩记录" } ?: "游玩记录",
+                    title = s?.let {
+                        TimeUtil.gameDayDateLabel(sessionDayKey ?: TimeUtil.gameDayKey(it.startedAt)) + " · 游玩记录"
+                    } ?: "游玩记录",
                     subtitle = s?.let {
-                        val end = it.endedAt
-                        "${TimeUtil.time(it.startedAt)}" + (end?.let { e -> " – ${TimeUtil.time(e)}" } ?: " · 进行中")
+                        val start = displayStart ?: it.startedAt
+                        if (it.endedAt == null && sessionDayKey == TimeUtil.gameDayTodayKey()) {
+                            "${TimeUtil.time(start)} · 进行中"
+                        } else {
+                            "${TimeUtil.time(start)} – ${TimeUtil.time(displayEnd)}"
+                        }
                     },
                     onBack = { nav.back() },
                 )
@@ -252,9 +269,11 @@ fun SessionDetailScreen(nav: AppNav, sessionId: Long) {
                                     color = Color.White,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
-                                val end = s?.endedAt
                                 Text(
-                                    "收获" + (s?.let { " · ${TimeUtil.durationText(it.startedAt, end ?: System.currentTimeMillis(), it.interruptionRanges)}" } ?: "") +
+                                    "收获" + (s?.let {
+                                        val start = displayStart ?: it.startedAt
+                                        " · ${TimeUtil.durationText(start, displayEnd, it.interruptionRanges)}"
+                                    } ?: "") +
                                         if (radiantConfirmed > 0) " · ✦ 焕彩 $radiantConfirmed" else "",
                                     fontSize = 10.5.sp,
                                     color = Color.White.copy(alpha = 0.82f),

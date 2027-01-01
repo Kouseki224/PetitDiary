@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import io.github.kouseki224.petitdiary.di.ServiceLocator
 import io.github.kouseki224.petitdiary.util.RadiantSupport
+import io.github.kouseki224.petitdiary.util.TimeUtil
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +104,9 @@ class HarvestRepository private constructor(context: Context) {
             )
         )
         sessionDao.deleteIfEmpty(session.id)
+        if (sessionDao.byId(session.id) != null) {
+            splitCrossGameDaySessionsInTransaction(session.accountHash, setOf(session.id))
+        }
     }
 
     suspend fun cleanupInactiveSession(sessionId: Long?) {
@@ -179,6 +183,126 @@ class HarvestRepository private constructor(context: Context) {
         }
         prefs.edit().putBoolean(marker, true).apply()
         if (changed > 0) bumpEventsVersion()
+    }
+
+    // 旧版本或导入数据里跨 06:00 的已结束场次：按游戏日拆成独立场次，避免历史出现两张卡却打开同一份记录
+    suspend fun repairCrossGameDaySessionsIfNeeded() {
+        val prefs = appContext.getSharedPreferences("petitdiary-data-repair", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SESSION_DAY_SPLIT, false)) return
+        val summary = db.withTransaction { splitCrossGameDaySessionsInTransaction(null, null) }
+        prefs.edit().putBoolean(KEY_SESSION_DAY_SPLIT, true).apply()
+        if (summary.hasChanges) bumpEventsVersion()
+    }
+
+    private data class SplitSummary(
+        val created: Int = 0,
+        val removedIds: List<Long> = emptyList(),
+        val changedEvents: Int = 0,
+    ) {
+        val hasChanges: Boolean get() = created > 0 || removedIds.isNotEmpty() || changedEvents > 0
+    }
+
+    private suspend fun splitCrossGameDaySessionsInTransaction(
+        targetAccount: String?,
+        onlySessionIds: Set<Long>?,
+    ): SplitSummary {
+        val sessions = (if (targetAccount == null) sessionDao.allSessionsAnyAccount() else sessionDao.allSessions(targetAccount))
+            .filter { onlySessionIds == null || it.id in onlySessionIds }
+        val eventsBySession = eventDao.allEvents()
+            .filter { it.sessionId != null && (targetAccount == null || it.accountHash == targetAccount) }
+            .groupBy { it.sessionId!! }
+        var created = 0
+        var changedEvents = 0
+        val removedIds = ArrayList<Long>()
+        for (s in sessions) {
+            val ended = s.endedAt ?: continue
+            if (s.status == "active") continue
+            val ranges = SessionGameDay.ranges(s.startedAt, ended)
+            val sessionEvents = eventsBySession[s.id].orEmpty()
+            val coveredDays = ranges.map { it.dayKey }.toSet()
+            val extraRanges = sessionEvents
+                .groupBy { TimeUtil.gameDayKey(it.capturedAt) }
+                .filterKeys { it !in coveredDays }
+                .map { (day, evs) ->
+                    val ts = evs.minOf { it.capturedAt }
+                    SessionDayRange(day, ts, ts)
+                }
+            val slices = (ranges + extraRanges).sortedBy { it.startedAt }
+            if (slices.size <= 1) continue
+            sessionDao.update(
+                s.copy(
+                    startedAt = slices.first().startedAt,
+                    endedAt = slices.first().endedAt,
+                    status = "finished",
+                    interruptionRanges = clipInterruptions(s.interruptionRanges, slices.first().startedAt, slices.first().endedAt),
+                )
+            )
+            val dayToId = LinkedHashMap<String, Long>()
+            dayToId[slices.first().dayKey] = s.id
+            val sliceIds = ArrayList<Long>()
+            sliceIds.add(s.id)
+            for (slice in slices.drop(1)) {
+                val newId = sessionDao.insert(
+                    SessionEntity(
+                        accountHash = s.accountHash,
+                        startedAt = slice.startedAt,
+                        endedAt = slice.endedAt,
+                        status = "finished",
+                        interruptionRanges = clipInterruptions(s.interruptionRanges, slice.startedAt, slice.endedAt),
+                    )
+                )
+                dayToId[slice.dayKey] = newId
+                sliceIds.add(newId)
+                created++
+            }
+            for (ev in sessionEvents) {
+                val targetId = dayToId[TimeUtil.gameDayKey(ev.capturedAt)] ?: s.id
+                if (targetId != ev.sessionId) {
+                    eventDao.update(ev.copy(sessionId = targetId))
+                    changedEvents++
+                }
+            }
+            for (id in sliceIds) {
+                if (sessionDao.deleteIfEmpty(id) > 0) removedIds.add(id)
+            }
+        }
+        return SplitSummary(created, removedIds, changedEvents)
+    }
+
+    private fun clipInterruptions(raw: String?, start: Long, end: Long): String {
+        if (raw.isNullOrBlank()) return "[]"
+        if (end <= start) return "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val ranges = ArrayList<Pair<Long, Long>>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val s = maxOf(o.optLong("start", -1L), start)
+                val e = minOf(o.optLong("end", -1L), end)
+                if (e > s && s >= 0L) ranges.add(s to e)
+            }
+            if (ranges.isEmpty()) return "[]"
+            ranges.sortBy { it.first }
+            val merged = ArrayList<Pair<Long, Long>>()
+            var curS = ranges.first().first
+            var curE = ranges.first().second
+            for (i in 1 until ranges.size) {
+                val (s, e) = ranges[i]
+                if (s <= curE) {
+                    if (e > curE) curE = e
+                } else {
+                    merged.add(curS to curE)
+                    curS = s
+                    curE = e
+                }
+            }
+            merged.add(curS to curE)
+            val out = JSONArray()
+            merged.forEach { (s, e) -> out.put(JSONObject().put("start", s).put("end", e)) }
+            out.toString()
+        } catch (_: Exception) {
+            raw
+        }
     }
 
     private fun mergeInterruptions(existing: String, extra: List<Pair<Long, Long>>): String {
@@ -697,6 +821,13 @@ class HarvestRepository private constructor(context: Context) {
                 }
                 sessionsAdded -= removed
             }
+            // 导入旧数据时也拆开跨 06:00 场次，保证历史与详情按游戏日独立
+            val touchedIds = insertedSessionIds.toSet() + sessionMap.values.toSet()
+            if (touchedIds.isNotEmpty()) {
+                val split = splitCrossGameDaySessionsInTransaction(targetAccount, touchedIds)
+                sessionsAdded += split.created
+                sessionsAdded -= split.removedIds.count { it in insertedSessionIds }
+            }
         }
         if (eventsAdded > 0 || sessionsAdded > 0) bumpEventsVersion()
         return RecordImportResult(sessionsAdded, eventsAdded, eventsSkipped)
@@ -726,6 +857,7 @@ class HarvestRepository private constructor(context: Context) {
         .put("isRadiant", e.isRadiant)
 
     companion object {
+        private const val KEY_SESSION_DAY_SPLIT = "session_game_day_split_v1"
         @Volatile private var instance: HarvestRepository? = null
         fun get(context: Context): HarvestRepository = instance ?: synchronized(this) {
             instance ?: HarvestRepository(context).also { instance = it }

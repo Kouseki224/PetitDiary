@@ -46,6 +46,7 @@ import io.github.kouseki224.petitdiary.Screen
 import io.github.kouseki224.petitdiary.data.Category
 import io.github.kouseki224.petitdiary.data.SessionCategoryCount
 import io.github.kouseki224.petitdiary.data.SessionEntity
+import io.github.kouseki224.petitdiary.data.SessionGameDay
 import io.github.kouseki224.petitdiary.data.UiStateCache
 import io.github.kouseki224.petitdiary.LocalTabVisible
 import io.github.kouseki224.petitdiary.di.ServiceLocator
@@ -166,10 +167,16 @@ fun HistoryScreen(nav: AppNav) {
                 Spacer(Modifier.height(8.dp))
                 HeaderBar(
                     title = "历史记录",
-                    subtitle = "共 ${sessions.size} 次游玩 · $confirmedTotal 条收获",
+                    subtitle = "共 ${entries.size} 次游玩 · $confirmedTotal 条收获",
                     trailing = { SquareIconButton(AppIcons.Download) { exportLauncher.launch(io.github.kouseki224.petitdiary.util.TimeUtil.exportJsonFileName()) } },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "按本地时间 06:00 切日 · 跨日场次自动拆分",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
                 val tokens = LocalDiaryTokens.current
                 val style = LocalUiStyle.current
                 val accent = LocalThemeAccent.current
@@ -190,7 +197,7 @@ fun HistoryScreen(nav: AppNav) {
                                 Text("游玩场次", color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        sessions.size.toString(),
+                                        entries.size.toString(),
                                         color = Color.White,
                                         fontSize = 36.sp,
                                         fontWeight = FontWeight.Bold,
@@ -291,7 +298,7 @@ fun HistoryScreen(nav: AppNav) {
                                 if (selectedIds.isNotEmpty()) {
                                     selectedIds = if (session.id in selectedIds) selectedIds - session.id else selectedIds + session.id
                                 } else {
-                                    nav.go(Screen.SessionDetail(session.id))
+                                    nav.go(Screen.SessionDetail(session.id, entry.dayKey))
                                 }
                             },
                             onLongClick = {
@@ -384,6 +391,9 @@ private fun SessionCard(
     val total = shown.sumOf { it.n }
     val radiant = shown.sumOf { it.radiant }
     val end = session.endedAt ?: System.currentTimeMillis()
+    val slice = SessionGameDay.sliceForDay(dayKey, session.startedAt, end)
+    val rangeStart = slice?.startedAt ?: session.startedAt
+    val rangeEnd = slice?.endedAt ?: end
     val active = session.status == "active"
     val maxCat = (shown.maxOfOrNull { it.n } ?: 1).coerceAtLeast(1)
     val tokens = LocalDiaryTokens.current
@@ -441,7 +451,7 @@ private fun SessionCard(
         }
         Spacer(Modifier.height(9.dp))
         Text(
-            "${TimeUtil.time(session.startedAt)} – ${TimeUtil.time(end)} · ${TimeUtil.durationText(session.startedAt, end, session.interruptionRanges)}",
+            "${TimeUtil.time(rangeStart)} – ${TimeUtil.time(rangeEnd)} · ${TimeUtil.durationText(rangeStart, rangeEnd, session.interruptionRanges)}",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

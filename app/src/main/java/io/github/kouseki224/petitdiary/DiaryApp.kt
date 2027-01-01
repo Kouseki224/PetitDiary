@@ -48,6 +48,8 @@ class DiaryApp : Application() {
             if (ok) {
                 runCatching { ServiceLocator.harvest.repairEventDataIfNeeded() }
                     .onFailure { android.util.Log.w("DiaryApp", "event data repair failed", it) }
+                runCatching { ServiceLocator.harvest.repairCrossGameDaySessionsIfNeeded() }
+                    .onFailure { android.util.Log.w("DiaryApp", "session day split repair failed", it) }
             }
             runCatching { ServiceLocator.harvest.pruneEmptySessions() }
                 .onFailure { android.util.Log.w("DiaryApp", "prune empty sessions failed", it) }

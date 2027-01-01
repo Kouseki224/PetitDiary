@@ -78,7 +78,7 @@ sealed interface Screen {
     data object Stats : Screen
     data object Atlas : Screen
     data object Settings : Screen
-    data class SessionDetail(val sessionId: Long) : Screen
+    data class SessionDetail(val sessionId: Long, val dayKey: String? = null) : Screen
     data object Pending : Screen
     data object Calibrate : Screen
     data object SampleTest : Screen
@@ -559,7 +559,7 @@ private fun TabHost(
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     key(sub) {
                         when (sub) {
-                            is Screen.SessionDetail -> SessionDetailScreen(nav, sub.sessionId)
+                            is Screen.SessionDetail -> SessionDetailScreen(nav, sub.sessionId, sub.dayKey)
                             Screen.Pending -> PendingScreen(nav)
                             Screen.Calibrate -> CalibrateScreen(nav)
                             Screen.SampleTest -> SampleTestScreen(nav)
