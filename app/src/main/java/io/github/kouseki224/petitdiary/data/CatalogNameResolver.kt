@@ -6,10 +6,14 @@ object CatalogNameResolver {
         rawNorm: String,
         normalizedEntries: List<Pair<String, T>>,
         minLength: Int = 2,
+        preferred: (T) -> Boolean = { false },
     ): T? = normalizedEntries
         .asSequence()
         .filter { it.first.length >= minLength && it.first.length < rawNorm.length && rawNorm.contains(it.first) }
-        .maxByOrNull { it.first.length }
+        .maxWithOrNull(
+            compareBy<Pair<String, T>> { it.first.length }
+                .thenBy { if (preferred(it.second)) 1 else 0 },
+        )
         ?.second
 
     fun <T> ambiguousVariantMap(

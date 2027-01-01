@@ -47,7 +47,7 @@ export ANDROID_HOME=/path/to/android-sdk
 | `./gradlew verifyAll` | 校验模型/数据 SHA-256、第三方声明同步与文本 UTF-8 无 BOM |
 | `./gradlew :app:assembleDebug` | 构建调试 APK |
 | `./gradlew :app:assembleRelease` | 构建 R8 混淆的 Release APK（未配置签名时为未签名包） |
-| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 106 项） |
+| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 108 项） |
 | `./gradlew :ocr-core:ocrSampleTest` | 使用内置样张运行 PP-OCR 链路测试 |
 
 可选构建参数：

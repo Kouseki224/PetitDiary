@@ -18,11 +18,16 @@ object AmbiguousSpeciesResolver {
         observedQuality: String?,
         observedQualityConfidence: Float,
         ocrConfident: Boolean = true,
+        categoryHint: String? = null,
     ): AmbiguousResolution {
         val knownQuality = observedQuality?.takeIf {
             it in Quality.ALL && it != Quality.UNKNOWN && observedQualityConfidence >= MIN_QUALITY_CONFIDENCE
         }
-        val qualityMatches = if (knownQuality != null) family.filter { it.quality == knownQuality } else emptyList()
+        val qualityMatches = if (knownQuality != null) {
+            val matches = family.filter { it.quality == knownQuality }
+            val preferred = if (categoryHint == null) emptyList() else matches.filter { it.category == categoryHint }
+            if (preferred.isNotEmpty()) preferred else matches
+        } else emptyList()
         fun accept(species: Species, consensus: String) =
             AmbiguousResolution(species, emptyList(), consensus)
         // 高置信 OCR 基础名不做硬拦截：证据不足或互相冲突时回落基础名，仅低置信候选才进待确认

@@ -143,6 +143,35 @@ class AmbiguousSpeciesResolverTest {
     }
 
     @Test
+    fun categoryHintNarrowsSameQualityCandidates() {
+        val bee = sp("44058", "蜜蜂", Quality.PURPLE).copy(category = Category.INSECT)
+        val beeShrimp = sp("43031", "蜜蜂虾", Quality.PURPLE).copy(category = Category.SHORE)
+        val cornerBee = sp("44089", "海角蜜蜂", Quality.GRAY).copy(category = Category.INSECT)
+        val asShore = AmbiguousSpeciesResolver.resolve(
+            ocrBase = bee,
+            family = listOf(bee, beeShrimp, cornerBee),
+            iconCandidate = null,
+            iconConfident = false,
+            observedQuality = Quality.PURPLE,
+            observedQualityConfidence = 0.8f,
+            ocrConfident = true,
+            categoryHint = Category.SHORE,
+        )
+        assertEquals("43031", asShore.species?.id)
+        val asInsect = AmbiguousSpeciesResolver.resolve(
+            ocrBase = bee,
+            family = listOf(bee, beeShrimp, cornerBee),
+            iconCandidate = null,
+            iconConfident = false,
+            observedQuality = Quality.PURPLE,
+            observedQualityConfidence = 0.8f,
+            ocrConfident = true,
+            categoryHint = Category.INSECT,
+        )
+        assertEquals("44058", asInsect.species?.id)
+    }
+
+    @Test
     fun noIconEvidenceFallsBackToHighConfidenceOcrBase() {
         val resolved = AmbiguousSpeciesResolver.resolve(
             ocrBase = seaUrchin,

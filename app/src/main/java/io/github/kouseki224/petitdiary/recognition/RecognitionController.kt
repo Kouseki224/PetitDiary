@@ -785,9 +785,9 @@ class RecognitionController(
                     }
                 }
                 .filter { it.isNotEmpty() }
-            var baseMatches: MutableList<RowMatch> = activeRows.map { matchRow(it) }.toMutableList()
             val categoryHint = effectiveCategoryHint(frame.ts)
             statsFlow.update { it.copy(lastCategoryHint = categoryHint ?: "全部") }
+            var baseMatches: MutableList<RowMatch> = activeRows.map { matchRow(it, categoryHint) }.toMutableList()
             // 图标模型复核/兜底：OCR 与图标一致才自动记录；冲突或无把握进待确认
             if (baseMatches.isNotEmpty()) {
                 for (i in baseMatches.indices) {
@@ -799,7 +799,7 @@ class RecognitionController(
                         val probes = if (m.species != null && catalog.isAmbiguousShortName(m.species)) 3 else 9
                         iconRecognizer.recognize(px, w, h, activeRows.getOrNull(i), categoryHint, probes)
                     }.getOrNull() ?: IconFallbackRecognizer.Outcome(available = false, result = null)
-                    baseMatches[i] = reconcileRow(m, outcome)
+                    baseMatches[i] = reconcileRow(m, outcome, categoryHint)
                 }
             }
             // OCR 无有效行/全部被过滤，但吐司视觉已出现：多帧尝试图标模型兜底
@@ -1651,12 +1651,16 @@ class RecognitionController(
     }
 
     // OCR 闭集评分与图标复核融合：一致才自动记录，冲突或无把握进入待确认
-    private fun reconcileRow(m: RowMatch, outcome: IconFallbackRecognizer.Outcome): RowMatch {
+    private fun reconcileRow(
+        m: RowMatch,
+        outcome: IconFallbackRecognizer.Outcome,
+        categoryHint: String?,
+    ): RowMatch {
         if (!m.toastLike) return m
         val ocrSpecies = m.species
         val ambiguousFamily = ocrSpecies
             ?.takeIf { catalog.isAmbiguousShortName(it) }
-            ?.let { catalog.ambiguityFamily(it) }
+            ?.let { catalog.ambiguityFamily(it, categoryHint) }
             .orEmpty()
         val hasAmbiguity = ocrSpecies != null && ambiguousFamily.size > 1
         // 图标模型不可用时仍走下方软门控：高置信 OCR 直接保留，模糊/低置信进入待确认
@@ -1702,6 +1706,7 @@ class RecognitionController(
                 observedQuality = observedQuality,
                 observedQualityConfidence = icon?.quality?.confidence ?: 0f,
                 ocrConfident = m.ocrConfident,
+                categoryHint = categoryHint,
             )
             val chosen = resolved.species
             if (chosen != null) {
@@ -2009,7 +2014,7 @@ class RecognitionController(
     }
 
     // 一行 = 同一 cy 的 OCR 行合集；先试整行拼接，再试各段
-    private fun matchRow(row: List<LineBox>): RowMatch {
+    private fun matchRow(row: List<LineBox>, categoryHint: String? = null): RowMatch {
         val parts = row.map { it.text.trim() }.filter { it.isNotEmpty() }
         val ocrTexts = parts
         var fuzzy: CatalogRepository.MatchResult? = null
@@ -2078,7 +2083,7 @@ class RecognitionController(
             (ToastText.hasGainMarkers(rawJoined) || ToastText.hasGainMarkers(spacedJoined)) &&
             !ToastText.hasGainMarkers(fullCleaned) && !ToastText.hasGainMarkers(spacedCleaned)
         ) {
-            catalog.longestContainedSpecies(fullCleaned)
+            catalog.longestContainedSpecies(fullCleaned, categoryHint)
         } else null
         if (contained != null) {
             return RowMatch(

@@ -113,10 +113,12 @@ class CatalogRepository private constructor(context: Context) {
     }
 
     // 整行含前缀/杂字时按最长包含匹配，优先完整长名（如「清白招潮蟹」不会被截成「招潮蟹」）
-    fun longestContainedSpecies(raw: String): Species? {
+    fun longestContainedSpecies(raw: String, categoryHint: String? = null): Species? {
         val norm = TextNormalizer.normalize(raw)
         if (norm.isEmpty()) return null
-        return CatalogNameResolver.longestContained(norm, containedKeys)
+        return CatalogNameResolver.longestContained(norm, containedKeys) {
+            categoryHint != null && it.category == categoryHint
+        }
     }
 
     // 某些短名本身也是图鉴条目，但同时也是更长物种名的子串（如 招潮蟹 ⊂ 清白招潮蟹/丑招潮蟹）
@@ -124,8 +126,13 @@ class CatalogRepository private constructor(context: Context) {
 
     fun isAmbiguousShortName(species: Species): Boolean = ambiguousVariants(species).isNotEmpty()
 
-    fun ambiguityFamily(species: Species): List<Species> =
-        if (isAmbiguousShortName(species)) listOf(species) + ambiguousVariants(species) else listOf(species)
+    fun ambiguityFamily(species: Species, categoryHint: String? = null): List<Species> {
+        if (!isAmbiguousShortName(species)) return listOf(species)
+        val variants = ambiguousVariants(species).let { list ->
+            if (categoryHint == null) list else list.sortedByDescending { it.category == categoryHint }
+        }
+        return listOf(species) + variants
+    }
 
     fun matchName(raw: String, allowShortNear: Boolean = false): MatchResult {
         val text = TextNormalizer.normalize(raw)
