@@ -269,6 +269,15 @@ class SettingsRepository private constructor(context: Context) {
         get() = sp.getBoolean(KEY_BITE_AUDIO, false)
         set(value) = sp.edit().putBoolean(KEY_BITE_AUDIO, value).apply()
 
+    // 启动静默更新检查节流与同版本只提示一次
+    var updateLastCheckAt: Long
+        get() = sp.getLong(KEY_UPDATE_LAST_CHECK_AT, 0L)
+        set(value) = sp.edit().putLong(KEY_UPDATE_LAST_CHECK_AT, value).apply()
+
+    var updateLastPromptedVersion: String
+        get() = sp.getString(KEY_UPDATE_LAST_PROMPTED_VERSION, "") ?: ""
+        set(value) = sp.edit().putString(KEY_UPDATE_LAST_PROMPTED_VERSION, value.trim()).apply()
+
     fun categoryHint(): String? = when (gameplayMode) {
         MODE_FISH -> Category.FISH
         MODE_INSECT -> Category.INSECT
@@ -321,6 +330,8 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_IGNORE_TOP = "ignore_top_ratio"
         private const val KEY_GAMEPLAY_MODE = "gameplay_mode"
         private const val KEY_BITE_AUDIO = "bite_audio_enabled"
+        private const val KEY_UPDATE_LAST_CHECK_AT = "update_last_check_at"
+        private const val KEY_UPDATE_LAST_PROMPTED_VERSION = "update_last_prompted_version"
         private const val KEY_FEATURED_SPECIES = "hero_featured_species"
 
         private fun planetSlotKey(category: String) = "hero_planet_${category.trim().lowercase()}"

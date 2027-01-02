@@ -62,7 +62,7 @@ We plan to bring the same local recognition, catalog, stats, and radiant collect
   - Permission onboarding, notifications, and a floating quick-control window
 - **Data & backup**
   - Local Room database; JSON export/import for harvest records (source UID included; import preview and source-profile mismatch prompts)
-  - No login, ads, analytics, or crash-reporting SDKs; lightweight cached announcements; updates are checked manually against GitHub Releases only
+  - No login, ads, analytics, or crash-reporting SDKs; lightweight cached announcements; updates are silently checked at launch at most once every 24 hours and only prompt when a newer version is available, or checked manually in Settings
 - **Privacy**
   - All recognition runs locally; see [PRIVACY.md](PRIVACY.md)
 
@@ -92,7 +92,7 @@ See [docs/BUILD.md](docs/BUILD.md) for signing, release builds, CI, and test det
 
 - Independent fan project with no affiliation to the game's rights holders, MaaPetit, or PetitMeow.
 - Screen recognition and local recording only; no simulated input, auto-play, or reading/injecting/modifying game process memory or network packets.
-- Local-first by default; no ads, online account system, analytics, or crash reporting SDK. Announcements are fetched from a static GitHub JSON file on launch or manual refresh; release checks run only when you tap "Check for updates".
+- Local-first by default; no ads, online account system, analytics, or crash reporting SDK. Announcements are fetched from a static GitHub JSON file on launch or manual refresh; GitHub Releases is checked silently at launch at most once every 24 hours and only prompts when a newer version is available, with no background polling; you can also tap "Check for updates" in Settings.
 - Free and open source under AGPL-3.0-only; please do not pay third parties for the app.
 - Bundled catalog data, icons, theme images, and sample screenshots come from game/community sources and are **not** covered by the project's AGPL license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

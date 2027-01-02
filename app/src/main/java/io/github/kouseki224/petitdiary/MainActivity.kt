@@ -63,7 +63,12 @@ import io.github.kouseki224.petitdiary.ui.SessionDetailScreen
 import io.github.kouseki224.petitdiary.ui.SettingsScreen
 import io.github.kouseki224.petitdiary.ui.onboarding.OnboardingFlow
 import io.github.kouseki224.petitdiary.ui.StatsScreen
+import io.github.kouseki224.petitdiary.ui.UpdateDialog
 import io.github.kouseki224.petitdiary.ui.theme.DiaryTheme
+import io.github.kouseki224.petitdiary.update.UpdateCheckResult
+import io.github.kouseki224.petitdiary.update.UpdateInfo
+import io.github.kouseki224.petitdiary.update.UpdateManager
+import io.github.kouseki224.petitdiary.update.UpdatePromptPolicy
 import io.github.kouseki224.petitdiary.ui.theme.ThemeAccent
 import io.github.kouseki224.petitdiary.ui.theme.ThemeMode
 import io.github.kouseki224.petitdiary.ui.theme.UiStyle
@@ -128,13 +133,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
             var announcementPopup by remember { mutableStateOf<Announcement?>(null) }
+            var startupUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
             LaunchedEffect(Unit) {
-                if (!ServiceLocator.settings.onboardingDone) return@LaunchedEffect
+                val settings = ServiceLocator.settings
+                if (!settings.onboardingDone) return@LaunchedEffect
                 val result = AnnouncementRepository.load(this@MainActivity)
                 val candidate = result.items.firstOrNull {
                     it.popup && !AnnouncementRepository.isPopupAcked(this@MainActivity, it)
                 }
                 if (candidate != null) announcementPopup = candidate
+                val now = System.currentTimeMillis()
+                if (!UpdatePromptPolicy.shouldAutoCheck(
+                        nowMs = now,
+                        lastCheckAtMs = settings.updateLastCheckAt,
+                        configured = UpdateManager.isConfigured,
+                        onboardingDone = settings.onboardingDone,
+                    )
+                ) return@LaunchedEffect
+                settings.updateLastCheckAt = now
+                val check = UpdateManager.checkForUpdate().getOrNull() as? UpdateCheckResult.Available
+                    ?: return@LaunchedEffect
+                if (!UpdatePromptPolicy.shouldPrompt(check.info.versionName, settings.updateLastPromptedVersion)) {
+                    return@LaunchedEffect
+                }
+                settings.updateLastPromptedVersion = check.info.versionName
+                startupUpdate = check.info
             }
             var themeMode by remember {
                 mutableStateOf(
@@ -201,6 +224,14 @@ class MainActivity : ComponentActivity() {
                                         announcementPopup = null
                                     },
                                 )
+                            }
+                            if (announcementPopup == null) {
+                                startupUpdate?.let { info ->
+                                    UpdateDialog(
+                                        onDismiss = { startupUpdate = null },
+                                        initialInfo = info,
+                                    )
+                                }
                             }
                         }
                     }

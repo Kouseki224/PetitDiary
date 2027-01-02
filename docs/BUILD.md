@@ -47,7 +47,7 @@ export ANDROID_HOME=/path/to/android-sdk
 | `./gradlew verifyAll` | 校验模型/数据 SHA-256、第三方声明同步与文本 UTF-8 无 BOM |
 | `./gradlew :app:assembleDebug` | 构建调试 APK |
 | `./gradlew :app:assembleRelease` | 构建 R8 混淆的 Release APK（未配置签名时为未签名包） |
-| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 110 项） |
+| `./gradlew :app:regressionTest` | 运行纯 JVM 回归测试（当前 112 项） |
 | `./gradlew :ocr-core:ocrSampleTest` | 使用内置样张运行 PP-OCR 链路测试 |
 
 可选构建参数：
@@ -123,7 +123,7 @@ updateRepository=Kouseki224/PetitDiary
 updateApiBaseUrl=https://api.github.com
 ```
 
-用户需在设置页手动点击「检查更新」才会联网；应用不会后台自动检查。更新器请求 GitHub Releases API 的 `repos/<owner>/<repo>/releases/latest`，从 `tag_name` 读取版本号，按资产名选择 `arm64-v8a` APK，并优先使用资产 `digest` 的 SHA-256，缺失时读取 `SHA256SUMS.txt`。Release 只上传 APK 与 `SHA256SUMS.txt`，不包含 `latest.json`。GitHub 匿名 API 限额约 60 次/小时/IP，仅在手动检查时请求，受限时会提示稍后重试。安装更新需要 `REQUEST_INSTALL_PACKAGES` 权限，首次安装时应用会引导用户到系统设置授权。可通过 `-PupdateRepository=` 置空禁用更新检查，或用 `-PupdateApiBaseUrl=` 覆盖 API 地址（Release 只允许 HTTPS，Debug 可用 http 本地模拟）。
+应用启动时最多每 24 小时静默检查一次更新（同一新版本只提示一次，仅发现新版本时弹出可关闭的更新提醒），设置页也可手动点击「检查更新」；不做后台定时轮询。更新器请求 GitHub Releases API 的 `repos/<owner>/<repo>/releases/latest`，从 `tag_name` 读取版本号，按资产名选择 `arm64-v8a` APK，并优先使用资产 `digest` 的 SHA-256，缺失时读取 `SHA256SUMS.txt`。Release 只上传 APK 与 `SHA256SUMS.txt`，不包含 `latest.json`。GitHub 匿名 API 限额约 60 次/小时/IP，自动检查已做 24 小时节流，手动检查受限时会提示稍后重试。安装更新需要 `REQUEST_INSTALL_PACKAGES` 权限，首次安装时应用会引导用户到系统设置授权。可通过 `-PupdateRepository=` 置空禁用更新检查，或用 `-PupdateApiBaseUrl=` 覆盖 API 地址（Release 只允许 HTTPS，Debug 可用 http 本地模拟）。
 
 ```properties
 updateRepository=

@@ -61,13 +61,19 @@ private sealed interface UpdateUiState {
 }
 
 @Composable
-fun UpdateDialog(onDismiss: () -> Unit) {
+fun UpdateDialog(
+    onDismiss: () -> Unit,
+    initialInfo: UpdateInfo? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember {
+    var state by remember(initialInfo) {
         mutableStateOf<UpdateUiState>(
-            if (UpdateManager.isConfigured) UpdateUiState.Checking
-            else UpdateUiState.Failed(null, "更新源尚未配置，请先在构建配置中填写仓库地址")
+            when {
+                initialInfo != null -> UpdateUiState.Available(initialInfo)
+                UpdateManager.isConfigured -> UpdateUiState.Checking
+                else -> UpdateUiState.Failed(null, "更新源尚未配置，请先在构建配置中填写仓库地址")
+            }
         )
     }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -126,8 +132,8 @@ fun UpdateDialog(onDismiss: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (UpdateManager.isConfigured) startCheck()
+    LaunchedEffect(initialInfo) {
+        if (initialInfo == null && UpdateManager.isConfigured) startCheck()
     }
     DisposableEffect(Unit) {
         onDispose { job?.cancel() }
