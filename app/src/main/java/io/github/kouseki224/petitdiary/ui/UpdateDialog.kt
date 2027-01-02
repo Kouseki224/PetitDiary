@@ -3,8 +3,6 @@ package io.github.kouseki224.petitdiary.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.kouseki224.petitdiary.BuildConfig
 import io.github.kouseki224.petitdiary.update.UpdateCheckResult
 import io.github.kouseki224.petitdiary.update.UpdateInfo
@@ -39,6 +40,7 @@ import io.github.kouseki224.petitdiary.update.UpdateInstallStart
 import io.github.kouseki224.petitdiary.update.UpdateManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -77,20 +79,27 @@ fun UpdateDialog(
         )
     }
     var job by remember { mutableStateOf<Job?>(null) }
+    var installInProgress by remember { mutableStateOf(false) }
 
     fun beginInstall(file: File, info: UpdateInfo, cancelCurrent: Boolean = true) {
+        if (installInProgress) return
+        installInProgress = true
         if (cancelCurrent) job?.cancel()
+        state = UpdateUiState.Verifying(info)
         job = scope.launch {
-            state = UpdateUiState.Verifying(info)
-            val result = runCatching { UpdateManager.installApk(context, file, info) }
-            result.onSuccess { start ->
-                state = when (start) {
-                    UpdateInstallStart.STARTED -> UpdateUiState.Installing(info)
-                    UpdateInstallStart.NEEDS_PERMISSION -> UpdateUiState.NeedsPermission(info, file)
+            try {
+                val result = runCatching { UpdateManager.installApk(context, file, info) }
+                result.onSuccess { start ->
+                    state = when (start) {
+                        UpdateInstallStart.STARTED -> UpdateUiState.Installing(info)
+                        UpdateInstallStart.NEEDS_PERMISSION -> UpdateUiState.NeedsPermission(info, file)
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException) return@launch
+                    state = UpdateUiState.Failed(info, error.message ?: "无法启动安装")
                 }
-            }.onFailure { error ->
-                if (error is CancellationException) return@launch
-                state = UpdateUiState.Failed(info, error.message ?: "无法启动安装")
+            } finally {
+                installInProgress = false
             }
         }
     }
@@ -139,17 +148,30 @@ fun UpdateDialog(
         onDispose { job?.cancel() }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) {
-        val current = state
-        if (current is UpdateUiState.NeedsPermission) {
-            if (UpdateManager.canInstallPackages(context)) {
-                beginInstall(current.file, current.info)
-            } else {
-                state = UpdateUiState.NeedsPermission(current.info, current.file)
+    // 从系统「安装未知应用」设置返回时，不依赖 ActivityResult 回调，改为回到前台后自动续接安装
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val permissionState = state as? UpdateUiState.NeedsPermission
+    DisposableEffect(lifecycleOwner, permissionState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && permissionState != null) {
+                if (UpdateManager.canInstallPackages(context)) {
+                    beginInstall(permissionState.file, permissionState.info)
+                } else {
+                    scope.launch {
+                        delay(400L)
+                        val current = state
+                        if (current is UpdateUiState.NeedsPermission &&
+                            !installInProgress &&
+                            UpdateManager.canInstallPackages(context)
+                        ) {
+                            beginInstall(current.file, current.info)
+                        }
+                    }
+                }
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     when (val current = state) {
@@ -285,12 +307,14 @@ fun UpdateDialog(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}"),
-                    )
-                    runCatching { permissionLauncher.launch(intent) }
-                        .onFailure { UpdateManager.openInstallPermissionSettings(context) }
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${context.packageName}"),
+                            )
+                        )
+                    }.onFailure { UpdateManager.openInstallPermissionSettings(context) }
                 }) { Text("去开启") }
             },
             dismissButton = { TextButton(onClick = onDismiss) { Text("稍后") } },

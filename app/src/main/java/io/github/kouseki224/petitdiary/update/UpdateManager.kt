@@ -1,13 +1,13 @@
 package io.github.kouseki224.petitdiary.update
 
-import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.github.kouseki224.petitdiary.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -443,35 +443,23 @@ object UpdateManager {
         runCatching { context.startActivity(intent) }
     }
 
-    suspend fun installApk(context: Context, file: File, info: UpdateInfo): UpdateInstallStart = withContext(Dispatchers.IO) {
+    suspend fun installApk(context: Context, file: File, info: UpdateInfo): UpdateInstallStart {
         if (!file.exists()) throw UpdateException("安装包不存在，请重新下载")
-        if (!canInstallPackages(context)) return@withContext UpdateInstallStart.NEEDS_PERMISSION
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(context.packageName)
-            setSize(file.length())
+        if (!canInstallPackages(context)) return UpdateInstallStart.NEEDS_PERMISSION
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrElse { throw UpdateException("无法准备安装包：${it.message ?: "文件提供器异常"}") }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            clipData = ClipData.newUri(context.contentResolver, "apk", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val sessionId = installer.createSession(params)
-        try {
-            installer.openSession(sessionId).use { session ->
-                file.inputStream().use { input ->
-                    session.openWrite("base.apk", 0, file.length()).use { output ->
-                        input.copyTo(output, BUFFER_SIZE)
-                        session.fsync(output)
-                    }
-                }
-                val resultIntent = Intent(context, UpdateInstallReceiver::class.java)
-                    .setAction(UpdateInstallReceiver.ACTION_INSTALL_RESULT)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
-                session.commit(pending.intentSender)
+        withContext(Dispatchers.Main.immediate) {
+            runCatching { context.startActivity(intent) }.onFailure {
+                throw UpdateException("无法启动系统安装器：${it.message ?: "请重试"}")
             }
-        } catch (t: Throwable) {
-            runCatching { installer.abandonSession(sessionId) }
-            throw UpdateException("无法启动安装：${t.message ?: "未知错误"}")
         }
-        UpdateInstallStart.STARTED
+        return UpdateInstallStart.STARTED
     }
 
     private fun networkMessage(e: IOException): String = when (e) {
