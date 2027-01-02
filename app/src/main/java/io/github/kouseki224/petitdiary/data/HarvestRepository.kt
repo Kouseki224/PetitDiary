@@ -549,6 +549,8 @@ class HarvestRepository private constructor(context: Context) {
     fun todayCount(fromTs: Long): Flow<Int> = scoped { eventDao.todayCount(it, fromTs) }
     fun confirmedTotal(): Flow<Int> = scoped { eventDao.confirmedTotal(it) }
     fun sessionCategoryCounts(): Flow<List<SessionCategoryCount>> = scoped { eventDao.sessionCategoryCounts(it) }
+
+    fun sessionSpeciesRows(): Flow<List<SessionSpeciesRow>> = scoped { eventDao.sessionSpeciesRows(it) }
     suspend fun eventsBySpecies(speciesId: String): List<HarvestEventEntity> = eventDao.eventsBySpecies(accountHash, speciesId)
 
     suspend fun eventsBySpecies(speciesId: String, accountHashOverride: String): List<HarvestEventEntity> =

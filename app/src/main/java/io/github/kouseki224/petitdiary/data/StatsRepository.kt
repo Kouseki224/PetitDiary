@@ -127,71 +127,59 @@ class StatsRepository private constructor(context: Context) {
         return w[0] * e.sellPrices[0] + w[1] * e.sellPrices[1] + w[2] * e.sellPrices[2]
     }
 
-    fun calcProfit(species: List<SpeciesStat>, durationSecs: Long): ProfitResult {
-        val mult = soupMultiplier()
-        val radiantSell = ServiceLocator.settings.radiantSell
-        var direct = 0.0
-        var min = 0.0
-        var max = 0.0
-        var priced = 0
-        var unpriced = 0
-        val cookable = mutableListOf<Pair<Double, Int>>()
-        for (s in species) {
-            if (!s.catalogLinked) { unpriced += s.count; continue }
-            val entry = prices[s.name]
-            if (entry == null) { unpriced += s.count; continue }
-            val radiant = s.radiantCount.coerceIn(0, s.count)
-            val normal = s.count - radiant
-            if (normal > 0) {
-                direct += s.unitWeighted * normal
-                min += entry.sellPrices[0].toDouble() * normal
-                max += entry.sellPrices[2].toDouble() * normal
-                priced += normal
-                val inScope = when (ServiceLocator.settings.soupScope) {
-                    "all_eligible" -> true
-                    else -> s.quality != Quality.GOLD && s.quality != Quality.PURPLE
-                }
-                if (inScope && s.soupEligible && s.category == "fish") {
-                    cookable.add(s.unitWeighted to normal)
-                }
-            }
-            if (radiant > 0 && radiantSell) {
-                val p3 = entry.sellPrices[2].toDouble()
-                direct += p3 * radiant
-                min += p3 * radiant
-                max += p3 * radiant
-                priced += radiant
-            }
-        }
-        // 时鱼汤净收益 = base*(倍率-1)，选单价最高的合规鱼入锅收益最大
-        // 按物种聚合数量后再取最高价，避免为每条鱼创建 Pair 和排序
-        cookable.sortByDescending { it.first }
-        val totalCookable = cookable.sumOf { it.second }
-        val pots = totalCookable / 2
-        var need = pots * 2
-        var cookedCount = 0
-        var base = 0.0
-        for ((unit, qty) in cookable) {
-            if (need <= 0) break
-            val take = minOf(qty, need)
-            base += unit * take
-            cookedCount += take
-            need -= take
-        }
-        val soup = base * mult
-        val strategy = direct + base * (mult - 1)
-        val cph = if (durationSecs >= 30) strategy / (durationSecs / 3600.0) else 0.0
-        return ProfitResult(
-            direct, min, max, strategy, soup, strategy - direct,
-            pots, cookedCount, priced, unpriced, cph,
-        )
-    }
+    fun calcProfit(species: List<SpeciesStat>, durationSecs: Long): ProfitResult = computeProfit(
+        species = species,
+        prices = prices,
+        durationSecs = durationSecs,
+        soupMultiplier = soupMultiplier(),
+        soupScope = ServiceLocator.settings.soupScope,
+        radiantSell = ServiceLocator.settings.radiantSell,
+    )
 
     private fun qty(e: HarvestEventEntity): Int = e.quantity.coerceAtLeast(1)
 
-    private fun resolveSpecies(event: HarvestEventEntity, speciesMap: Map<String, Species>): Species? {
-        val byId = event.speciesId?.let { speciesMap[it] }
-        val rawName = event.nameSnapshot.trim()
+    private data class SpeciesLine(
+        val speciesId: String?,
+        val nameSnapshot: String,
+        val category: String,
+        val quality: String,
+        val count: Int,
+        val radiantCount: Int,
+        val firstAt: Long?,
+        val lastAt: Long?,
+    )
+
+    private fun HarvestEventEntity.toSpeciesLine(): SpeciesLine {
+        val n = qty(this)
+        return SpeciesLine(
+            speciesId = speciesId,
+            nameSnapshot = nameSnapshot,
+            category = category,
+            quality = quality,
+            count = n,
+            radiantCount = if (isRadiant) n else 0,
+            firstAt = capturedAt,
+            lastAt = capturedAt,
+        )
+    }
+
+    private fun SessionSpeciesRow.toSpeciesLine(): SpeciesLine {
+        val n = n.coerceAtLeast(0)
+        return SpeciesLine(
+            speciesId = speciesId,
+            nameSnapshot = nameSnapshot,
+            category = category,
+            quality = quality,
+            count = n,
+            radiantCount = radiant.coerceIn(0, n),
+            firstAt = firstAt,
+            lastAt = lastAt,
+        )
+    }
+
+    private fun resolveSpecies(line: SpeciesLine, speciesMap: Map<String, Species>): Species? {
+        val byId = line.speciesId?.let { speciesMap[it] }
+        val rawName = line.nameSnapshot.trim()
         val byName = rawName.takeIf { it.isNotEmpty() }?.let { catalog.exactMatch(it) }
         return when {
             byName != null && (byId == null || byName.id != byId.id) -> byName
@@ -203,49 +191,67 @@ class StatsRepository private constructor(context: Context) {
     private fun toSpeciesStats(
         events: List<HarvestEventEntity>,
         speciesMap: Map<String, Species>,
+    ): List<SpeciesStat> = toSpeciesStatsFromLines(events.map { it.toSpeciesLine() }, speciesMap)
+
+    private fun toSpeciesStatsFromLines(
+        lines: List<SpeciesLine>,
+        speciesMap: Map<String, Species>,
     ): List<SpeciesStat> {
         val out = mutableListOf<SpeciesStat>()
-        val resolved = events.map { it to resolveSpecies(it, speciesMap) }
+        val resolved = lines.map { it to resolveSpecies(it, speciesMap) }
         val linked = resolved.filter { it.second != null }
-        linked.groupBy { it.second!!.id }.forEach { (id, pairs) ->
+        linked.groupBy { it.second!!.id }.forEach { (_, pairs) ->
             val sp = pairs.first().second ?: return@forEach
-            val evs = pairs.map { it.first }
+            val ls = pairs.map { it.first }
             val pe = prices[sp.name]
             val q = sp.quality?.takeIf { it in Quality.ALL && it != Quality.UNKNOWN }
-                ?: evs.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
+                ?: ls.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
                 ?: Quality.UNKNOWN
-            val firstAt = evs.minOfOrNull { it.capturedAt }
+            val firstAt = ls.mapNotNull { it.firstAt }.minOrNull()
             out += SpeciesStat(
-                name = sp.name, category = sp.category, quality = q, count = evs.sumOf(::qty),
+                name = sp.name, category = sp.category, quality = q, count = ls.sumOf { it.count },
                 unitWeighted = pe?.let { weighted(it) } ?: 0.0,
                 p1 = pe?.sellPrices?.get(0) ?: 0,
                 p2 = pe?.sellPrices?.get(1) ?: 0,
                 p3 = pe?.sellPrices?.get(2) ?: 0,
                 soupEligible = pe?.soupEligible == true,
                 iconPath = sp.iconPath,
-                radiantCount = evs.filter { it.isRadiant }.sumOf(::qty),
-                lastCapturedAt = evs.maxOfOrNull { it.capturedAt },
+                radiantCount = ls.sumOf { it.radiantCount },
+                lastCapturedAt = ls.mapNotNull { it.lastAt }.maxOrNull(),
                 firstDayKey = firstAt?.let { gameDay(it) },
             )
         }
         // 未关联图鉴的已确认记录（待确认页「确认记录」或图鉴更新后找不到物种）也计入排行，但不估价
         val unlinked = resolved.filter { it.second == null }.map { it.first }
-        unlinked.groupBy { it.nameSnapshot.trim().ifEmpty { "未识别记录" } }.forEach { (name, evs) ->
-            val q = evs.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
+        unlinked.groupBy { it.nameSnapshot.trim().ifEmpty { "未识别记录" } }.forEach { (name, ls) ->
+            val q = ls.firstOrNull { it.quality != Quality.UNKNOWN }?.quality
                 ?: speciesMap.values.firstOrNull { it.name == name }?.quality
                 ?: Quality.UNKNOWN
-            val firstAt = evs.minOfOrNull { it.capturedAt }
+            val firstAt = ls.mapNotNull { it.firstAt }.minOrNull()
             out += SpeciesStat(
-                name = name, category = evs.firstOrNull()?.category ?: "", quality = q,
-                count = evs.sumOf(::qty),
+                name = name, category = ls.firstOrNull()?.category ?: "", quality = q,
+                count = ls.sumOf { it.count },
                 unitWeighted = 0.0, p1 = 0, p2 = 0, p3 = 0,
                 soupEligible = false, iconPath = null, catalogLinked = false,
-                radiantCount = evs.filter { it.isRadiant }.sumOf(::qty),
-                lastCapturedAt = evs.maxOfOrNull { it.capturedAt },
+                radiantCount = ls.sumOf { it.radiantCount },
+                lastCapturedAt = ls.mapNotNull { it.lastAt }.maxOrNull(),
                 firstDayKey = firstAt?.let { gameDay(it) },
             )
         }
         return out.sortedByDescending { it.count }
+    }
+
+    suspend fun buildHistoryProfitSlices(rows: List<SessionSpeciesRow>): List<HistoryProfitSlice> {
+        if (rows.isEmpty()) return emptyList()
+        catalog.awaitReady()
+        val speciesMap = catalog.all().associateBy { it.id }
+        return rows.groupBy { it.sessionId to it.dayKey }.map { (key, items) ->
+            HistoryProfitSlice(
+                sessionId = key.first,
+                dayKey = key.second,
+                species = toSpeciesStatsFromLines(items.map { it.toSpeciesLine() }, speciesMap),
+            )
+        }
     }
 
     // 悬浮窗轻量汇总：只查今日已确认事件 + 今日会话时长，避免加载全量历史

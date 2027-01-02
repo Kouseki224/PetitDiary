@@ -69,6 +69,18 @@ object UiStateCache {
     val sessionCategoryCounts: StateFlow<List<SessionCategoryCount>> by lazy {
         harvest.sessionCategoryCounts().stateIn(scope, SharingStarted.WhileSubscribed(UI_STOP_TIMEOUT_MS), emptyList())
     }
+    val historySpeciesRows: StateFlow<List<SessionSpeciesRow>> by lazy {
+        harvest.sessionSpeciesRows().stateIn(scope, SharingStarted.WhileSubscribed(UI_STOP_TIMEOUT_MS), emptyList())
+    }
+    val historyProfitSlices: StateFlow<List<HistoryProfitSlice>> by lazy {
+        combine(historySpeciesRows, statsTick) { rows, _ -> rows }
+            .mapLatest { rows ->
+                withContext(Dispatchers.Default) {
+                    runCatching { stats.buildHistoryProfitSlices(rows) }.getOrDefault(emptyList())
+                }
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(UI_STOP_TIMEOUT_MS), emptyList())
+    }
     val pendingEvents: StateFlow<List<HarvestEventEntity>> by lazy {
         harvest.pendingEvents().stateIn(scope, SharingStarted.WhileSubscribed(UI_STOP_TIMEOUT_MS), emptyList())
     }
@@ -146,6 +158,8 @@ object UiStateCache {
         confirmedTotal
         historySessions
         sessionCategoryCounts
+        historySpeciesRows
+        historyProfitSlices
         pendingEvents
         recordStats
         bagStats

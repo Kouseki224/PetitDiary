@@ -104,6 +104,18 @@ interface EventDao {
     )
     fun sessionCategoryCounts(accountHash: String): Flow<List<SessionCategoryCount>>
 
+    @Query(
+        "SELECT sessionId AS sessionId, " +
+            "strftime('%Y-%m-%d', (capturedAt / 1000) - 21600, 'unixepoch', 'localtime') AS dayKey, " +
+            "speciesId AS speciesId, nameSnapshot AS nameSnapshot, category AS category, quality AS quality, " +
+            "SUM(quantity) AS n, " +
+            "COALESCE(SUM(CASE WHEN isRadiant = 1 THEN quantity ELSE 0 END), 0) AS radiant, " +
+            "MIN(capturedAt) AS firstAt, MAX(capturedAt) AS lastAt " +
+            "FROM events WHERE accountHash = :accountHash AND status = 'confirmed' AND sessionId IS NOT NULL " +
+            "GROUP BY sessionId, dayKey, speciesId, nameSnapshot, category, quality",
+    )
+    fun sessionSpeciesRows(accountHash: String): Flow<List<SessionSpeciesRow>>
+
     @Query("SELECT * FROM events WHERE accountHash = :accountHash AND speciesId = :speciesId AND status != 'deleted' ORDER BY capturedAt DESC LIMIT 50")
     suspend fun eventsBySpecies(accountHash: String, speciesId: String): List<HarvestEventEntity>
 
@@ -191,6 +203,19 @@ data class SessionCategoryCount(
     val n: Int,
     val radiant: Int = 0,
     val dayKey: String = "",
+)
+
+data class SessionSpeciesRow(
+    val sessionId: Long,
+    val dayKey: String,
+    val speciesId: String?,
+    val nameSnapshot: String,
+    val category: String,
+    val quality: String,
+    val n: Int,
+    val radiant: Int = 0,
+    val firstAt: Long? = null,
+    val lastAt: Long? = null,
 )
 
 @Dao

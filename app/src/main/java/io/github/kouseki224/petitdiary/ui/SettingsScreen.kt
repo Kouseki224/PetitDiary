@@ -1042,7 +1042,7 @@ fun SettingsScreen(
                         Spacer(Modifier.size(10.dp))
                         Column {
                             Text("时鱼汤熟练度", fontSize = 13.5.sp, fontWeight = FontWeight.W700)
-                            Text("用于首页与统计的今日收益估算", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("用于首页、历史与统计的收益估算", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Spacer(Modifier.height(9.dp))

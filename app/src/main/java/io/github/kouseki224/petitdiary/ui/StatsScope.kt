@@ -5,6 +5,7 @@ import io.github.kouseki224.petitdiary.data.Quality
 import io.github.kouseki224.petitdiary.data.SessionStat
 import io.github.kouseki224.petitdiary.data.SpeciesStat
 import io.github.kouseki224.petitdiary.data.StatsRepository
+import io.github.kouseki224.petitdiary.data.mergeSpeciesStats
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
@@ -26,36 +27,6 @@ internal data class ScopedStatsBundle(
     val session: SessionStat?,
     val periodLabel: String,
 )
-
-private fun mergeSpecies(list: List<SpeciesStat>): List<SpeciesStat> {
-    val map = LinkedHashMap<String, SpeciesStat>()
-    for (s in list) {
-        val old = map[s.name]
-        if (old == null) {
-            map[s.name] = s
-        } else {
-            map[s.name] = old.copy(
-                count = old.count + s.count,
-                radiantCount = old.radiantCount + s.radiantCount,
-                lastCapturedAt = maxOfNullable(old.lastCapturedAt, s.lastCapturedAt),
-                firstDayKey = minOfNullable(old.firstDayKey, s.firstDayKey),
-            )
-        }
-    }
-    return map.values.sortedByDescending { it.count }
-}
-
-private fun maxOfNullable(a: Long?, b: Long?): Long? = when {
-    a == null -> b
-    b == null -> a
-    else -> maxOf(a, b)
-}
-
-private fun minOfNullable(a: String?, b: String?): String? = when {
-    a == null -> b
-    b == null -> a
-    else -> minOf(a, b)
-}
 
 private fun buildDay(
     stats: StatsRepository,
@@ -114,7 +85,7 @@ internal fun scopeStatsBundle(
         StatsRange.MONTH -> {
             val days = bundle.days.filter { it.dayKey.startsWith(monthKey) }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt).startsWith(monthKey) }
-            val species = mergeSpecies(days.flatMap { it.species })
+            val species = mergeSpeciesStats(days.flatMap { it.species })
             val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
@@ -138,7 +109,7 @@ internal fun scopeStatsBundle(
                 val key = stats.gameDay(it.startedAt)
                 key in fromKey..todayKey
             }
-            val species = mergeSpecies(days.flatMap { it.species })
+            val species = mergeSpeciesStats(days.flatMap { it.species })
             val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
@@ -157,7 +128,7 @@ internal fun scopeStatsBundle(
         StatsRange.TODAY -> {
             val days = bundle.days.filter { it.dayKey == todayKey }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt) == todayKey }
-            val species = mergeSpecies(days.flatMap { it.species })
+            val species = mergeSpeciesStats(days.flatMap { it.species })
             val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(
@@ -177,7 +148,7 @@ internal fun scopeStatsBundle(
             val selectedKey = dayKey?.takeIf { it.length >= 10 } ?: todayKey
             val days = bundle.days.filter { it.dayKey == selectedKey }
             val sessions = bundle.sessions.filter { stats.gameDay(it.startedAt) == selectedKey }
-            val species = mergeSpecies(days.flatMap { it.species })
+            val species = mergeSpeciesStats(days.flatMap { it.species })
             val duration = days.sumOf { it.durationSecs }
             val count = species.sumOf { it.count }
             val filtered = bundle.copy(

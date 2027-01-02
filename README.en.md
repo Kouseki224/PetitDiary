@@ -53,6 +53,7 @@ We plan to bring the same local recognition, catalog, stats, and radiant collect
   - Backpack catalog, quality sorting, radiant records, and showcase
   - Today / 7-day / monthly / all-time / per-session stats
   - History editing, manual entry, and deletion
+  - History profit overview: all-time / monthly / 7-day / custom ranges with estimated coins and average value across fishing, bug catching, and shore gathering
 - **Radiant screenshots**
   - Manual entry and OCR-assisted screenshot upload
   - Edit, delete, choose time, and link to harvest events
